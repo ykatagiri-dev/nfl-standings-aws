@@ -54,7 +54,7 @@ TEAMS = {
 }
 
 # 本拠地を移したチームの旧略称 -> 現在の略称(過去シーズンのデータを読むため)
-TEAM_ALIASES = {"SD": "LAC", "STL": "LA", "OAK": "LV"}
+TEAM_ALIASES = {}
 
 
 def team_code(code):
