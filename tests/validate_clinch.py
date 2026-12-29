@@ -4,6 +4,7 @@
   - 誤判定: 「確定」と出たのに、実際にはそうならなかった(0件であるべき)
   - 何週目に確定が出たか(早いほど良い)
 最後に、今季(--current)の現時点の判定を表示する。
+誤判定が1件でもあるか、検証できた試合データが無ければ、終了コード1で終わる(CIで失敗として扱うため)。
 
 使い方(どのフォルダからでも実行できる。batch/aggregate.py を読み込む):
   python3 tests/validate_clinch.py                      # nflverse から games.csv を取得して 2012〜2025 を検証
@@ -66,7 +67,7 @@ def main():
     args = ap.parse_args()
 
     rows = load_rows(args.file)
-    total_bad, total = 0, {"z": 0, "y": 0, "x": 0, "e": 0}
+    total_bad, checked, total = 0, 0, {"z": 0, "y": 0, "x": 0, "e": 0}
     t0 = time.time()
     print("season | 誤判定 | 確定が出たチーム数(z/y/x/e) | 最初に出た週の平均 x以上 / e")
     for season in range(args.seasons[0], args.seasons[1] + 1):
@@ -105,7 +106,8 @@ def main():
         for b in bad:
             print("   誤判定:", b)
         total_bad += len(bad)
-    print(f"合計の誤判定: {total_bad} 件 ({time.time() - t0:.0f}秒)")
+        checked += 1
+    print(f"合計の誤判定: {total_bad} 件 / {checked} シーズン ({time.time() - t0:.0f}秒)")
 
     # 今季の現時点
     srows = season_rows(rows, args.current)
@@ -123,6 +125,11 @@ def main():
                 print(f"  {conf} {s['division']:<5} {t:<4} {rec:<7} 判定={v['clinch'] or '-':<2} "
                       f"地区優勝まで={v['magic_div']}  PO確定まで={v['magic_po']}")
 
+    if checked == 0:
+        print("検証できるシーズンがありませんでした")
+        return 1
+    return 1 if total_bad else 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

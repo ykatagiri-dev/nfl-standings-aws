@@ -1,0 +1,32 @@
+name: test
+
+# いつ動かすか: プルリクエストを出したとき・更新したときと、main に統合されたとき
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# このテストに必要な権限は、コードを読むことだけ
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: コードを取り出す
+        uses: actions/checkout@v7
+
+      - name: Python を用意する(バッチのコンテナと同じ 3.12)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 書き間違いがないか調べる
+        run: |
+          python -m py_compile api/*.py batch/*.py tests/*.py
+          bash -n api/deploy.sh
+
+      - name: 確定判定を過去シーズンで答え合わせする(誤判定があれば失敗)
+        run: python tests/validate_clinch.py

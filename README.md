@@ -1,5 +1,7 @@
 # NFL 順位表アプリ(AWS サーバーレス構成)
 
+[![test](https://github.com/ykatagiri-dev/nfl-standings-aws/actions/workflows/test.yml/badge.svg)](https://github.com/ykatagiri-dev/nfl-standings-aws/actions/workflows/test.yml)
+
 NFL の試合結果を毎朝集計し、順位表・プレーオフ進出確率・Playoff Picture を表示する Web アプリです。
 AWS の設計と構築、CI/CD を体系的に学ぶために作りました。リソースはすべて CloudFormation で作成しています。
 
@@ -60,6 +62,8 @@ zip を S3 に置くと EventBridge が検知し、CodePipeline が動きます�
 「確定」と表示して後で覆ると困るので、過去シーズンのデータで答え合わせをしています。
 2012〜2025 年の各シーズンについて、第 10 週以降の各週の時点で判定し、実際の結果と比べました。誤判定は 0 件です。
 
+この検証は、プルリクエストのたびに GitHub Actions で自動実行します。誤判定が 1 件でもあれば失敗になります。
+
 ```bash
 python3 tests/validate_clinch.py    # 確定判定の答え合わせ
 python3 tests/backtest.py           # 進出確率の答え合わせ
@@ -69,7 +73,7 @@ python3 tests/backtest.py           # 進出確率の答え合わせ
 
 ## 今後の予定
 
-- [ ] プルリクエストのたびに、確定判定の検証を自動で実行する(CI)
+- [x] プルリクエストのたびに、確定判定の検証を自動で実行する(CI)
 - [ ] CodePipeline の入口を S3 から GitHub に変える
 - [ ] API の切り替え前に、新しい版を 1 回呼び出して確かめる
 - [ ] コンテナイメージのタグをコミット番号にする
