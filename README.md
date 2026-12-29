@@ -34,7 +34,7 @@ AWS の設計と構築、CI/CD を体系的に学ぶために作りました。�
 | 集計バッチ | ECS Fargate、EventBridge Scheduler、ECR |
 | データ | DynamoDB(オンデマンド) |
 | 通知・監視 | EventBridge、SNS、CloudWatch |
-| CI/CD | CodePipeline、CodeBuild、CodeDeploy |
+| CI/CD | GitHub Actions(テスト)、CodePipeline、CodeBuild、CodeDeploy |
 
 ## 設計で考えたこと
 
@@ -49,7 +49,11 @@ AWS の設計と構築、CI/CD を体系的に学ぶために作りました。�
 
 ![デプロイの流れ](docs/pipeline.png)
 
-zip を S3 に置くと EventBridge が検知し、CodePipeline が動きます。反映の方法は対象ごとに変えています。
+`main` は直接変更できない設定にしています。プルリクエストのテストに通った変更だけが `main` に統合され、統合すると CodePipeline が動いて AWS に反映されます。
+
+パイプラインは 3 本あり、変更があったフォルダの分だけが動きます。README だけの変更では、どれも動きません。
+
+反映の方法は対象ごとに変えています。
 
 | 対象 | 反映の方法 | 理由 |
 |---|---|---|
@@ -74,7 +78,7 @@ python3 tests/backtest.py           # 進出確率の答え合わせ
 ## 今後の予定
 
 - [x] プルリクエストのたびに、確定判定の検証を自動で実行する(CI)
-- [ ] CodePipeline の入口を S3 から GitHub に変える
+- [x] CodePipeline の入口を S3 から GitHub に変える
 - [ ] API の切り替え前に、新しい版を 1 回呼び出して確かめる
 - [ ] コンテナイメージのタグをコミット番号にする
 
@@ -95,9 +99,11 @@ docs/    図と画面の画像
 <summary>手順を開く</summary>
 
 1. `cfn-template-prs-01-base.yaml` でスタックを作成する。`Suffix` は、S3 のバケット名がほかの人と重ならない文字列にし、全スタックで同じ値を使う
-2. `web/`、`api/`、`batch/` の中身をそれぞれ zip にし(ファイルを zip の一番上に置く)、1 で作ったソース用バケットの `web/web.zip`、`api/api.zip`、`batch/batch.zip` に置く
-3. `02-web` → `03-auth` → `04-api` → `05-batch` → `06-pipeline` の順にスタックを作成する。スタック名は `cfn-stack-nfl-base`、`cfn-stack-nfl-web` のようにする(変える場合は、参照側のパラメータも合わせる)
-4. パイプラインが 3 本とも成功したら、`02-web` の出力にある `SiteUrl` を開く
+2. `api/` の中身を zip にし(ファイルを zip の一番上に置く)、1 で作ったソース用バケットの `api/api.zip` に置く。Lambda を最初に作るときだけ使う
+3. `02-web` → `03-auth` → `04-api` → `05-batch` の順にスタックを作成する。スタック名は `cfn-stack-nfl-base`、`cfn-stack-nfl-web` のようにする(変える場合は、参照側のパラメータも合わせる)
+4. このリポジトリをフォークし、AWS のデベロッパー用ツールの「接続」で GitHub への接続を作る
+5. `06-pipeline` を作成する。`ConnectionArn` に接続の ARN、`RepositoryId` にフォークしたリポジトリを指定する
+6. パイプラインが 3 本とも成功したら、`02-web` の出力にある `SiteUrl` を開く
 
 AWS の利用料がかかります。使い終わったらスタックを削除してください(中身のある S3 バケットは、先に空にする必要があります)。
 
@@ -106,5 +112,5 @@ AWS の利用料がかかります。使い終わったらスタックを削除�
 ## データと権利について
 
 - 試合データ: [nflverse / nfldata](https://github.com/nflverse/nfldata)(Lee Sharpe 氏が管理)。このリポジトリにはデータを含めていません。
-- NFL および各チームとは関係のない、個人の学習用アプリです。ロゴは使っていません。
+- NFL および各チームとは関係のない、個人の学習用アプリです。このリポジトリにチームのロゴは含めていません。
 - コードの作成には生成 AI(Claude)を使っています。

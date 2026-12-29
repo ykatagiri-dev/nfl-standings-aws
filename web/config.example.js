@@ -3,4 +3,6 @@ window.APP_CONFIG = {
   domain: "https://<Cognitoのドメイン>.auth.<リージョン>.amazoncognito.com",
   clientId: "<アプリクライアントID>",
   apiUrl: "https://<APIのID>.execute-api.<リージョン>.amazonaws.com/standings",
+  logoUrl: "",     // 任意: チームのアイコン画像のURL。{team} が略称に置き換わる。空ならチームカラーの丸
+  logoCodes: "",   // 任意: 画像名が略称と違うチーム(例: "AAA=xxx,BBB=yyy")
 };

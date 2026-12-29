@@ -1,14 +1,15 @@
 version: 0.2
-# 画面のデプロイ(CodePipeline から呼ばれる)
-# 環境変数(CloudFormation 06-pipeline が設定): WEB_BUCKET, DIST_ID, COGNITO_DOMAIN, CLIENT_ID, API_URL
-# web.zip の一番上に index.html と buildspec.yml を置く(config.js はここで自動作成する)
+# 画面のデプロイ(CodePipeline から呼ばれる。リポジトリの一番上のフォルダで実行される)
+# 環境変数(CloudFormation 06-pipeline が設定):
+#   WEB_BUCKET, DIST_ID, COGNITO_DOMAIN, CLIENT_ID, API_URL, LOGO_URL, LOGO_CODES(ロゴを使わないときは none)
 phases:
   build:
     commands:
+      - if [ "${LOGO_URL:-none}" = "none" ]; then LOGO_URL=""; LOGO_CODES=""; fi
       - |
-        printf 'window.APP_CONFIG = {\n  domain: "%s",\n  clientId: "%s",\n  apiUrl: "%s",\n};\n' \
-          "$COGNITO_DOMAIN" "$CLIENT_ID" "$API_URL" > config.js
+        printf 'window.APP_CONFIG = {\n  domain: "%s",\n  clientId: "%s",\n  apiUrl: "%s",\n  logoUrl: "%s",\n  logoCodes: "%s",\n};\n' \
+          "$COGNITO_DOMAIN" "$CLIENT_ID" "$API_URL" "$LOGO_URL" "$LOGO_CODES" > config.js
       - cat config.js
-      - aws s3 cp index.html "s3://$WEB_BUCKET/index.html" --content-type "text/html; charset=utf-8"
+      - aws s3 cp web/index.html "s3://$WEB_BUCKET/index.html" --content-type "text/html; charset=utf-8"
       - aws s3 cp config.js "s3://$WEB_BUCKET/config.js" --content-type "application/javascript; charset=utf-8"
       - aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*"
