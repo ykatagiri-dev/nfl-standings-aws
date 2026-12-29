@@ -1,13 +1,12 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: NFL standings app - 06 pipeline (CodePipeline x3, CodeBuild x3, CodeDeploy for the API Lambda)
 
-# zip をソースバケットに置くと、対応するパイプラインが動く
-#   web/web.zip   -> CodeBuild(web)  : config.js を作り、画面のS3にコピー、CloudFrontのキャッシュ削除
-#   api/api.zip   -> CodeBuild(api)  : Lambda を更新して新バージョンを発行し、CodeDeploy で live を段階的に切り替え
-#   batch/batch.zip -> CodeBuild(batch): イメージをビルドして ECR に push し、バッチを1回実行
-# 起動のしくみ: S3 -> EventBridge(Object Created) -> ルール -> パイプライン開始
-# 前提: 01〜05 のスタックが作成済み。作成前に3つの zip をソースバケットに置いておく
-#       (パイプラインは作成直後に1回自動で動くため)
+# GitHub の main に統合すると、変更があったフォルダのパイプラインだけが動く
+#   web/   -> CodeBuild(web)  : config.js を作り、画面のS3にコピー、CloudFrontのキャッシュ削除
+#   api/   -> CodeBuild(api)  : Lambda を更新して新バージョンを発行し、CodeDeploy で live を段階的に切り替え
+#   batch/ -> CodeBuild(batch): イメージをビルドして ECR に push し、バッチを1回実行
+# 起動のしくみ: GitHub -> 接続(CodeConnections) -> パイプラインのトリガー(ブランチとフォルダで絞る)
+# 前提: 01〜05 のスタックと、GitHub への接続(コンソールで作成し、「利用可能」になっているもの)
 
 Parameters:
   Suffix:
@@ -28,6 +27,25 @@ Parameters:
   BatchStackName:
     Type: String
     Default: cfn-stack-nfl-batch
+  ConnectionArn:
+    Type: String
+    AllowedPattern: "^arn:aws:(codeconnections|codestar-connections):[a-z0-9-]+:[0-9]+:connection/[a-z0-9-]+$"
+    Description: ARN of the GitHub connection (Developer Tools > Settings > Connections). Its status must be Available.
+  RepositoryId:
+    Type: String
+    Default: ykatagiri-dev/nfl-standings-aws
+    Description: GitHub repository (owner/name)
+  BranchName:
+    Type: String
+    Default: main
+  LogoUrl:
+    Type: String
+    Default: none
+    Description: Optional team icon URL. {team} is replaced with the team code. none = colored dots.
+  LogoCodes:
+    Type: String
+    Default: none
+    Description: Optional file names that differ from the team code (example AAA=xxx,BBB=yyy)
   DeploymentConfigName:
     Type: String
     Default: CodeDeployDefault.LambdaCanary10Percent5Minutes
@@ -134,7 +152,7 @@ Resources:
     Properties:
       Name: !Sub "codebuild-iss-nfl-standings-web${Suffix}"
       ServiceRole: !GetAtt WebBuildRole.Arn
-      Source: { Type: CODEPIPELINE }
+      Source: { Type: CODEPIPELINE, BuildSpec: web/buildspec.yml }
       Artifacts: { Type: CODEPIPELINE }
       TimeoutInMinutes: 10
       Environment:
@@ -147,6 +165,8 @@ Resources:
           - { Name: COGNITO_DOMAIN, Value: !ImportValue { "Fn::Sub": "${AuthStackName}-CognitoDomainUrl" } }
           - { Name: CLIENT_ID, Value: !ImportValue { "Fn::Sub": "${AuthStackName}-ClientId" } }
           - { Name: API_URL, Value: !ImportValue { "Fn::Sub": "${ApiStackName}-ApiUrl" } }
+          - { Name: LOGO_URL, Value: !Ref LogoUrl }
+          - { Name: LOGO_CODES, Value: !Ref LogoCodes }
       LogsConfig:
         CloudWatchLogs: { Status: ENABLED, GroupName: !Ref WebBuildLogGroup }
 
@@ -213,7 +233,7 @@ Resources:
     Properties:
       Name: !Sub "codebuild-iss-nfl-standings-api${Suffix}"
       ServiceRole: !GetAtt ApiBuildRole.Arn
-      Source: { Type: CODEPIPELINE }
+      Source: { Type: CODEPIPELINE, BuildSpec: api/buildspec.yml }
       Artifacts: { Type: CODEPIPELINE }
       TimeoutInMinutes: 30
       Environment:
@@ -299,7 +319,7 @@ Resources:
     Properties:
       Name: !Sub "codebuild-iss-nfl-standings-batch${Suffix}"
       ServiceRole: !GetAtt BatchBuildRole.Arn
-      Source: { Type: CODEPIPELINE }
+      Source: { Type: CODEPIPELINE, BuildSpec: batch/buildspec.yml }
       Artifacts: { Type: CODEPIPELINE }
       TimeoutInMinutes: 20
       Environment:
@@ -405,16 +425,17 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: ReadSourceZips
+          # 接続のサービス名は codestar-connections から codeconnections に変わった。どちらの形の ARN でも通るようにする
+          - Sid: UseGitHubConnection
             Effect: Allow
-            Action: [s3:GetObject, s3:GetObjectVersion]
-            Resource: !Sub
-              - "${Arn}/*"
-              - Arn: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketArn" }
-          - Sid: ReadSourceBucketInfo
-            Effect: Allow
-            Action: [s3:GetBucketVersioning, s3:GetBucketLocation, s3:ListBucket]
-            Resource: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketArn" }
+            Action: [codeconnections:UseConnection, codestar-connections:UseConnection]
+            Resource:
+              - !Sub
+                - "arn:aws:codeconnections:${AWS::Region}:${AWS::AccountId}:connection/${Id}"
+                - Id: !Select [1, !Split ["/", !Ref ConnectionArn]]
+              - !Sub
+                - "arn:aws:codestar-connections:${AWS::Region}:${AWS::AccountId}:connection/${Id}"
+                - Id: !Select [1, !Split ["/", !Ref ConnectionArn]]
           - Sid: UseArtifactBucket
             Effect: Allow
             Action: [s3:GetObject, s3:GetObjectVersion, s3:PutObject]
@@ -451,15 +472,23 @@ Resources:
       ExecutionMode: QUEUED
       RoleArn: !GetAtt PipelineRole.Arn
       ArtifactStore: { Type: S3, Location: !Ref ArtifactBucket }
+      Triggers:
+        - ProviderType: CodeStarSourceConnection
+          GitConfiguration:
+            SourceActionName: Source
+            Push:
+              - Branches: { Includes: [!Ref BranchName] }
+                FilePaths: { Includes: ["web/**"] }
       Stages:
         - Name: Source
           Actions:
             - Name: Source
-              ActionTypeId: { Category: Source, Owner: AWS, Provider: S3, Version: "1" }
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: CodeStarSourceConnection, Version: "1" }
               Configuration:
-                S3Bucket: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }
-                S3ObjectKey: web/web.zip
-                PollForSourceChanges: false
+                ConnectionArn: !Ref ConnectionArn
+                FullRepositoryId: !Ref RepositoryId
+                BranchName: !Ref BranchName
+                DetectChanges: false   # 起動は Triggers に任せる
               OutputArtifacts: [{ Name: SourceOutput }]
         - Name: Build
           Actions:
@@ -476,15 +505,23 @@ Resources:
       ExecutionMode: QUEUED
       RoleArn: !GetAtt PipelineRole.Arn
       ArtifactStore: { Type: S3, Location: !Ref ArtifactBucket }
+      Triggers:
+        - ProviderType: CodeStarSourceConnection
+          GitConfiguration:
+            SourceActionName: Source
+            Push:
+              - Branches: { Includes: [!Ref BranchName] }
+                FilePaths: { Includes: ["api/**"] }
       Stages:
         - Name: Source
           Actions:
             - Name: Source
-              ActionTypeId: { Category: Source, Owner: AWS, Provider: S3, Version: "1" }
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: CodeStarSourceConnection, Version: "1" }
               Configuration:
-                S3Bucket: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }
-                S3ObjectKey: api/api.zip
-                PollForSourceChanges: false
+                ConnectionArn: !Ref ConnectionArn
+                FullRepositoryId: !Ref RepositoryId
+                BranchName: !Ref BranchName
+                DetectChanges: false   # 起動は Triggers に任せる
               OutputArtifacts: [{ Name: SourceOutput }]
         - Name: Deploy
           Actions:
@@ -501,15 +538,23 @@ Resources:
       ExecutionMode: QUEUED
       RoleArn: !GetAtt PipelineRole.Arn
       ArtifactStore: { Type: S3, Location: !Ref ArtifactBucket }
+      Triggers:
+        - ProviderType: CodeStarSourceConnection
+          GitConfiguration:
+            SourceActionName: Source
+            Push:
+              - Branches: { Includes: [!Ref BranchName] }
+                FilePaths: { Includes: ["batch/**"] }
       Stages:
         - Name: Source
           Actions:
             - Name: Source
-              ActionTypeId: { Category: Source, Owner: AWS, Provider: S3, Version: "1" }
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: CodeStarSourceConnection, Version: "1" }
               Configuration:
-                S3Bucket: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }
-                S3ObjectKey: batch/batch.zip
-                PollForSourceChanges: false
+                ConnectionArn: !Ref ConnectionArn
+                FullRepositoryId: !Ref RepositoryId
+                BranchName: !Ref BranchName
+                DetectChanges: false   # 起動は Triggers に任せる
               OutputArtifacts: [{ Name: SourceOutput }]
         - Name: Build
           Actions:
@@ -517,78 +562,6 @@ Resources:
               ActionTypeId: { Category: Build, Owner: AWS, Provider: CodeBuild, Version: "1" }
               Configuration: { ProjectName: !Ref BatchBuildProject }
               InputArtifacts: [{ Name: SourceOutput }]
-
-  # ---- zip を置いたらパイプラインを開始する(S3 -> EventBridge) ------------------
-  StartPipelinePolicy:
-    Type: AWS::IAM::ManagedPolicy
-    Properties:
-      ManagedPolicyName: !Sub "policy-nfl-events-start-pipeline${Suffix}"
-      PolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Action: codepipeline:StartPipelineExecution
-            Resource:
-              - !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${WebPipeline}"
-              - !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${ApiPipeline}"
-              - !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${BatchPipeline}"
-
-  StartPipelineRole:
-    Type: AWS::IAM::Role
-    Properties:
-      RoleName: !Sub "role-nfl-events-start-pipeline${Suffix}"
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal: { Service: events.amazonaws.com }
-            Action: sts:AssumeRole
-      ManagedPolicyArns: [!Ref StartPipelinePolicy]
-
-  WebTrigger:
-    Type: AWS::Events::Rule
-    Properties:
-      Name: !Sub "rule-iss-nfl-start-pipeline-web${Suffix}"
-      EventPattern:
-        source: [aws.s3]
-        detail-type: [Object Created]
-        detail:
-          bucket: { name: [!ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }] }
-          object: { key: [web/web.zip] }
-      Targets:
-        - Id: pipeline
-          Arn: !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${WebPipeline}"
-          RoleArn: !GetAtt StartPipelineRole.Arn
-
-  ApiTrigger:
-    Type: AWS::Events::Rule
-    Properties:
-      Name: !Sub "rule-iss-nfl-start-pipeline-api${Suffix}"
-      EventPattern:
-        source: [aws.s3]
-        detail-type: [Object Created]
-        detail:
-          bucket: { name: [!ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }] }
-          object: { key: [api/api.zip] }
-      Targets:
-        - Id: pipeline
-          Arn: !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${ApiPipeline}"
-          RoleArn: !GetAtt StartPipelineRole.Arn
-
-  BatchTrigger:
-    Type: AWS::Events::Rule
-    Properties:
-      Name: !Sub "rule-iss-nfl-start-pipeline-batch${Suffix}"
-      EventPattern:
-        source: [aws.s3]
-        detail-type: [Object Created]
-        detail:
-          bucket: { name: [!ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }] }
-          object: { key: [batch/batch.zip] }
-      Targets:
-        - Id: pipeline
-          Arn: !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${BatchPipeline}"
-          RoleArn: !GetAtt StartPipelineRole.Arn
 
 Outputs:
   WebPipeline:

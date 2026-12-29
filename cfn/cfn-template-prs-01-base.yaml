@@ -4,9 +4,9 @@ Description: NFL standings app - 01 base (DynamoDB, ECR, S3 source bucket)
 # 作るもの
 #   DynamoDB テーブル : 順位・確率・試合結果の置き場
 #   ECR リポジトリ    : バッチ用コンテナイメージの置き場
-#   S3 ソースバケット  : web.zip / api.zip / batch.zip を置く場所。
-#                       バージョニング(CodePipeline の S3 ソースに必須)と、
-#                       EventBridge への通知(zip を置いたらパイプラインを起動するため)を有効にする
+#   S3 ソースバケット  : api.zip(04-api で Lambda を最初に作るときのコード)を置く場所。
+#                       以前はここに zip を置くとパイプラインが起動した。バージョニングと
+#                       EventBridge への通知はそのときの設定で、入口を GitHub に変えた今は使っていない
 # CodeBuild は 06-pipeline で作る
 
 Parameters:

@@ -61,9 +61,10 @@
   #status { padding: 24px 0; color: var(--muted); }
   footer { margin-top: 24px; color: var(--muted); font-size: 0.8rem; }
 
-  /* チームのアイコン(チームカラーの丸) */
+  /* チームのアイコン(チームカラーの丸、または設定された画像) */
   .tm { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 3px solid; flex: none; }
+  .logo { width: 22px; height: 22px; object-fit: contain; flex: none; }
 
   /* Playoff Picture(トーナメント表) */
   .bracket-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
@@ -95,7 +96,7 @@
   .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
   .dlg-head h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
   .dlg-head .dot { width: 22px; height: 22px; }
-  .dlg-head .dot { width: 32px; height: 32px; }
+  .dlg-head .logo { width: 32px; height: 32px; }
   .dlg-close { background: none; border: 1px solid var(--line); color: inherit; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
   .dlg-body { padding: 14px 18px 20px; overflow-y: auto; max-height: calc(90vh - 64px); }
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; margin-bottom: 16px; }
@@ -165,7 +166,7 @@
   .chip.elim { color: var(--muted); border-style: dashed; }
   @media (prefers-color-scheme: dark) { .chip.clinch, .chip.fav { color: #5fd18f; } .chip.mid { color: #e6c84f; } .chip.tough { color: #ff8a80; } }
   .elim-line { padding: 8px 14px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-  .elim-line .dot { width: 18px; height: 18px; }
+  .elim-line .logo, .elim-line .dot { width: 18px; height: 18px; }
   .legend { color: var(--muted); font-size: 0.78rem; margin: 10px 2px 0; }
   @media (max-width: 520px) { .prow { grid-template-columns: 22px minmax(0, 1fr) auto 52px; } .prow .chip { display: none; } }
   .cm { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 800; border-radius: 3px; padding: 0 4px; line-height: 1.3; cursor: help; }
@@ -205,10 +206,10 @@
   .pp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .pp-chips button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; color: var(--ink);
                      border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px 4px 6px; cursor: pointer; }
-  .pp-chips .dot { width: 22px; height: 22px; }
+  .pp-chips .logo, .pp-chips .dot { width: 22px; height: 22px; }
   .pp-chips i { font-style: normal; color: #1a7f4b; font-weight: 800; }
   .pp-chips.elim button { color: var(--muted); border-style: dashed; }
-  .pp-chips.elim .dot { filter: grayscale(1); opacity: 0.6; }
+  .pp-chips.elim .logo, .pp-chips.elim .dot { filter: grayscale(1); opacity: 0.6; }
   .cell { min-width: 0; margin-bottom: 14px; }
   .pc { display: block; width: 100%; text-align: left; font: inherit; color: inherit; padding: 0; margin: 0;
         background: var(--surface); border: 0; border-radius: 8px; overflow: hidden; cursor: pointer;
@@ -222,6 +223,7 @@
   .pc-seed small { display: block; margin-top: 2px; font-weight: 800; font-size: 0.72rem; color: var(--muted); min-height: 1em; }
   .pc-seed small.ok { color: #1a7f4b; }
   .pc-mark { width: 64px; height: 52px; display: grid; place-items: center; }
+  .pc-mark img { width: 58px; height: 58px; object-fit: contain; }
   .pc-mark .dot { width: 40px; height: 40px; }
   .pc-nick { font-family: var(--display); font-style: italic; font-weight: 900; text-transform: uppercase;
              font-size: clamp(1.7rem, 3.2vw, 2.2rem); line-height: 0.95; overflow-wrap: anywhere; }
@@ -230,7 +232,7 @@
   .pc-next { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.82rem; }
   .pc-opp { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface);
             border-radius: 999px; padding: 2px 10px 2px 6px; font-weight: 800; font-size: 0.8rem; color: var(--ink); }
-  .pc-opp .dot { width: 16px; height: 16px; }
+  .pc-opp .logo, .pc-opp .dot { width: 16px; height: 16px; }
   .pc-prob { display: flex; align-items: center; gap: 12px; }
   .pc-prob .lab { font-size: 0.58rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); text-align: right; line-height: 1.3; }
   .pc-prob .col { text-align: center; min-width: 42px; }
@@ -254,6 +256,7 @@
     .pc-top { grid-template-columns: 30px 52px minmax(0, 1fr); padding: 12px 12px 10px; gap: 8px; }
     .pc-seed b { font-size: 2.1rem; }
     .pc-mark { width: 52px; height: 46px; }
+    .pc-mark img { width: 48px; height: 48px; }
     .pc-foot { padding: 8px 12px; }
     .pc-prob .lab { display: none; }
   }
@@ -287,7 +290,7 @@
       <p class="bubble" id="bubble"></p>
     </section>
   </div>
-  <footer>Data: nflverse。順位はNFL公式のタイブレーク規則(一部の後段ルールは未実装)に基づきます。<span id="simnote"></span><br>PO確率は、対戦相手の強さを補正した得失点差でチーム力を推定し、ホーム有利を約2点として残り試合をシミュレーションした独自の簡易推定です。公式やメディアの数値とは一致しません。NFLおよび各チームとは関係のない、個人の学習用アプリです。</footer>
+  <footer>Data: nflverse。順位はNFL公式のタイブレーク規則(一部の後段ルールは未実装)に基づきます。<span id="simnote"></span><br>PO確率は、対戦相手の強さを補正した得失点差でチーム力を推定し、ホーム有利を約2点として残り試合をシミュレーションした独自の簡易推定です。公式やメディアの数値とは一致しません。NFLおよび各チームとは関係のない、個人の学習用アプリです。<span id="logonote"></span></footer>
 </main>
 
 <dialog id="dlg">
@@ -432,8 +435,21 @@ function el(tag, text, cls) {
   if (cls) e.className = cls;
   return e;
 }
-// チームのアイコン: チームカラーの丸(商標にあたる画像は使わない)
+// チームのアイコン: 既定はチームカラーの丸。config.js に画像のURL(logoUrl)があるときだけ画像を使い、読み込めなければ丸に戻す
+const LOGO_URL = CFG.logoUrl || "";   // 例: https://example.com/{team}.png
+const LOGO_CODES = Object.fromEntries((CFG.logoCodes || "").split(",").filter(Boolean).map(x => x.split("=")));   // 画像名が略称と違うチーム
 function dot(team) {
+  if (!LOGO_URL) return colorDot(team);
+  const img = document.createElement("img");
+  img.className = "logo";
+  img.alt = "";
+  img.loading = "lazy";
+  img.referrerPolicy = "no-referrer";
+  img.src = LOGO_URL.replace("{team}", LOGO_CODES[team] || team.toLowerCase());
+  img.addEventListener("error", () => img.replaceWith(colorDot(team)), { once: true });
+  return img;
+}
+function colorDot(team) {
   const d = el("span", undefined, "dot");
   const info = TEAM_INFO[team];
   if (info) { d.style.background = info[1]; d.style.borderColor = info[2]; }
@@ -1145,6 +1161,7 @@ function showPicMode(mode) {
   try { sessionStorage.setItem("nfl_picmode", mode); } catch {}
 }
 function initTabs() {
+  if (LOGO_URL) document.getElementById("logonote").textContent = "チームロゴは各チーム・NFLの商標です。";
   const tabs = [...document.querySelectorAll(".tab")];
   tabs.forEach((b, i) => {
     b.addEventListener("click", () => showTab(b.dataset.tab));
