@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NFL standings app - 01 base (DynamoDB, ECR, S3 source bucket)
+
+# 作るもの
+#   DynamoDB テーブル : 順位・確率・試合結果の置き場
+#   ECR リポジトリ    : バッチ用コンテナイメージの置き場
+#   S3 ソースバケット  : web.zip / api.zip / batch.zip を置く場所。
+#                       バージョニング(CodePipeline の S3 ソースに必須)と、
+#                       EventBridge への通知(zip を置いたらパイプラインを起動するため)を有効にする
+# CodeBuild は 06-pipeline で作る
+
+Parameters:
+  Suffix:
+    Type: String
+    Default: "-demo"
+    Description: Appended to every resource name. Use the same value in all stacks.
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "dynamodb-iss-nfl-standings${Suffix}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      SSESpecification:
+        SSEEnabled: true
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub "ecr-iss-nfl-standings-batch${Suffix}"
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep the latest 3 images",
+                "selection": { "tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 3 },
+                "action": { "type": "expire" }
+              }
+            ]
+          }
+
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "s3-iss-nfl-standings-src${Suffix}"
+      VersioningConfiguration:
+        Status: Enabled
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+Outputs:
+  TableName:
+    Value: !Ref Table
+    Export: { Name: !Sub "${AWS::StackName}-TableName" }
+  TableArn:
+    Value: !GetAtt Table.Arn
+    Export: { Name: !Sub "${AWS::StackName}-TableArn" }
+  RepositoryName:
+    Value: !Ref Repository
+    Export: { Name: !Sub "${AWS::StackName}-RepositoryName" }
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+    Export: { Name: !Sub "${AWS::StackName}-RepositoryUri" }
+  RepositoryArn:
+    Value: !GetAtt Repository.Arn
+    Export: { Name: !Sub "${AWS::StackName}-RepositoryArn" }
+  SourceBucketName:
+    Value: !Ref SourceBucket
+    Export: { Name: !Sub "${AWS::StackName}-SourceBucketName" }
+  SourceBucketArn:
+    Value: !GetAtt SourceBucket.Arn
+    Export: { Name: !Sub "${AWS::StackName}-SourceBucketArn" }

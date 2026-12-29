@@ -1,0 +1,20 @@
+version: 0.2
+# バッチのイメージをビルドして ECR に push し、必要ならバッチを1回実行する(CodePipeline から呼ばれる)
+# 環境変数(CloudFormation 06-pipeline が設定):
+#   AWS_ACCOUNT_ID, IMAGE_REPO_NAME, RUN_TASK_AFTER_BUILD, CLUSTER, TASK_FAMILY, SUBNETS, SECURITY_GROUPS
+phases:
+  pre_build:
+    commands:
+      - ECR_URI=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR_URI
+  build:
+    commands:
+      - docker build -t $ECR_URI/$IMAGE_REPO_NAME:latest .
+      - docker push $ECR_URI/$IMAGE_REPO_NAME:latest
+      - |
+        if [ "${RUN_TASK_AFTER_BUILD:-false}" = "true" ]; then
+          echo "バッチを1回実行します"
+          aws ecs run-task --cluster "$CLUSTER" --task-definition "$TASK_FAMILY" --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUPS],assignPublicIp=ENABLED}" \
+            --query 'tasks[0].taskArn' --output text
+        fi

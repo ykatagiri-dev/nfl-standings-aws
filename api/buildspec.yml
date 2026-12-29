@@ -1,0 +1,8 @@
+version: 0.2
+# API用Lambdaのデプロイ(CodePipeline から呼ばれる)
+# CodeBuildの環境変数: FUNCTION_NAME, ALIAS, APP_NAME, DG_NAME
+# api.zip の一番上に lambda_function.py / buildspec.yml / deploy.sh の3つを置くこと
+phases:
+  build:
+    commands:
+      - bash deploy.sh

@@ -1,0 +1,119 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NFL standings app - 03 auth (Cognito user pool, SPA client, managed login domain)
+
+Parameters:
+  Suffix:
+    Type: String
+    Default: "-demo"
+  WebStackName:
+    Type: String
+    Default: cfn-stack-nfl-web
+    Description: Name of the stack created from 02-web.yaml
+  CognitoDomainPrefix:
+    Type: String
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{2,62}$"
+    ConstraintDescription: Lowercase letters, digits, hyphens. Must not contain "aws", "amazon" or "cognito".
+    Description: Must be unique in the region (example iss-nfl-standings-cfn-1234)
+  AdminEmail:
+    Type: String
+    Default: ""
+    Description: Creates the first user and emails a temporary password. Leave empty to create the user yourself.
+  DeletionProtection:
+    Type: String
+    Default: INACTIVE
+    AllowedValues: [ACTIVE, INACTIVE]
+
+Conditions:
+  CreateUser: !Not [!Equals [!Ref AdminEmail, ""]]
+
+Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "cognito-iss-nfl-standings${Suffix}"
+      UserPoolTier: ESSENTIALS
+      DeletionProtection: !Ref DeletionProtection
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub "cognito-client-iss-nfl-standings-web${Suffix}"
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs:
+        - !Sub
+          - "https://${Domain}/"
+          - Domain: !ImportValue
+              Fn::Sub: "${WebStackName}-DomainName"
+      LogoutURLs:
+        - !Sub
+          - "https://${Domain}/"
+          - Domain: !ImportValue
+              Fn::Sub: "${WebStackName}-DomainName"
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref UserPool
+      ManagedLoginVersion: 2
+
+  ManagedLoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    DependsOn: UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientId: !Ref UserPoolClient
+      UseCognitoProvidedValues: true
+
+  FirstUser:
+    Type: AWS::Cognito::UserPoolUser
+    Condition: CreateUser
+    Properties:
+      UserPoolId: !Ref UserPool
+      Username: !Ref AdminEmail
+      DesiredDeliveryMediums: [EMAIL]
+      UserAttributes:
+        - { Name: email, Value: !Ref AdminEmail }
+        - { Name: email_verified, Value: "true" }
+
+Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+  ClientId:
+    Value: !Ref UserPoolClient
+    Export: { Name: !Sub "${AWS::StackName}-ClientId" }
+  IssuerUrl:
+    Value: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+    Export: { Name: !Sub "${AWS::StackName}-IssuerUrl" }
+  CognitoDomainUrl:
+    Description: Used for config.js (the web pipeline writes it automatically)
+    Value: !Sub "https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
+    Export: { Name: !Sub "${AWS::StackName}-CognitoDomainUrl" }

@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL 2026 順位表</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,800;0,900;1,700;1,800;1,900&display=swap">
+<style>
+  :root {
+    --bg: #f5f6f8; --surface: #ffffff; --ink: #14213d; --muted: #5d6b82; --line: #dde2ea;
+    --afc: #c8102e; --nfc: #1f4e9c; --lead: #eef2fa; --hover: #e6ecf8;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1520; --surface: #172030; --ink: #e8edf5; --muted: #98a6bd; --line: #2a3750;
+      --afc: #ff6b7f; --nfc: #7fa8ff; --lead: #1d2a40; --hover: #223350;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: 0.01em; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  #logout { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 0.8rem; }
+  #logout:hover { background: var(--hover); }
+  h2.sec { font-size: 1.2rem; margin: 28px 0 10px; }
+  .meta { color: var(--muted); font-size: 0.85rem; margin: 0 0 8px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  @media (min-width: 1240px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .conf h2 { font-size: 1.2rem; margin: 0 0 12px; padding-left: 10px; border-left: 6px solid var(--c); }
+  .conf.AFC { --c: var(--afc); }
+  .conf.NFC { --c: var(--nfc); }
+  .div { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 14px; overflow-x: auto; }
+  .div h3 { font-size: 0.95rem; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.92rem; }
+  th, td { padding: 6px 10px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+  tbody tr + tr td { border-top: 1px solid var(--line); }
+  tbody tr:first-child { background: var(--lead); font-weight: 700; }
+  tbody tr:first-child td:first-child { box-shadow: inset 4px 0 0 var(--c); }
+  tr[data-team] { cursor: pointer; }
+  tr[data-team]:hover, tr[data-team]:focus-visible { background: var(--hover); outline: none; }
+  .pos { color: #1a7f4b; } .neg { color: #b42318; }
+  @media (prefers-color-scheme: dark) { .pos { color: #5fd18f; } .neg { color: #ff8a80; } }
+  @media (max-width: 520px) {   /* スマホ: 横にはみ出さないよう、DIVとCONF(チーム詳細で見られる)を省いて詰める */
+    .grid table { font-size: 0.8rem; }
+    .grid th, .grid td { padding: 7px 3px; letter-spacing: 0; }
+    .grid th { font-size: 0.68rem; }
+    .grid td:first-child, .grid th:first-child { padding-left: 9px; }
+    .grid th:nth-child(3), .grid td:nth-child(3), .grid th:nth-child(4), .grid td:nth-child(4) { display: none; }
+  }
+  #status { padding: 24px 0; color: var(--muted); }
+  footer { margin-top: 24px; color: var(--muted); font-size: 0.8rem; }
+
+  /* チームのアイコン(チームカラーの丸) */
+  .tm { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; border: 3px solid; flex: none; }
+
+  /* Playoff Picture(トーナメント表) */
+  .bracket-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  .bracket { display: grid; grid-template-columns: repeat(7, minmax(138px, 1fr)); grid-template-rows: auto repeat(8, 36px);
+             column-gap: 30px; min-width: 1010px; }
+  .bh { font-size: 0.75rem; color: var(--muted); text-align: center; padding-bottom: 6px; font-weight: 600; }
+  .bh.AFC { color: var(--afc); } .bh.NFC { color: var(--nfc); }
+  .match { position: relative; display: flex; flex-direction: column; margin: 3px 0; align-self: stretch;
+           border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+  .match.mid { align-self: center; height: 66px; margin: 0; }
+  .match.one { align-self: center; height: 33px; margin: 0; }
+  .match:not(.last)::after { content: ""; position: absolute; top: 50%; width: 14px; border-top: 2px solid var(--line); }
+  .match.l:not(.last)::after { right: -16px; }
+  .match.r:not(.last)::after { left: -16px; }
+  .slot { flex: 1; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 0.85rem;
+          background: none; border: 0; color: inherit; font: inherit; text-align: left; width: 100%; font-size: 0.85rem; }
+  .slot + .slot { border-top: 1px solid var(--line); }
+  button.slot { cursor: pointer; }
+  button.slot:hover, button.slot:focus-visible { background: var(--hover); outline: none; }
+  .slot .seed { width: 14px; color: var(--muted); font-size: 0.75rem; text-align: right; flex: none; }
+  .slot .rec { margin-left: auto; color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .slot.tbd { color: var(--muted); font-size: 0.75rem; justify-content: center; }
+  .bubble { color: var(--muted); font-size: 0.82rem; margin: 8px 2px 0; }
+
+  /* チーム詳細ダイアログ */
+  dialog { width: min(680px, 94vw); max-height: 90vh; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+           background: var(--surface); color: var(--ink); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .dlg-head h2 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
+  .dlg-head .dot { width: 22px; height: 22px; }
+  .dlg-head .dot { width: 32px; height: 32px; }
+  .dlg-close { background: none; border: 1px solid var(--line); color: inherit; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  .dlg-body { padding: 14px 18px 20px; overflow-y: auto; max-height: calc(90vh - 64px); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .stat { background: var(--lead); border-radius: 6px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+  .dlg-body h3 { font-size: 0.95rem; margin: 16px 0 6px; }
+  .dlg-body table th, .dlg-body table td { padding: 5px 8px; }
+  .dlg-body td:nth-child(n+1), .dlg-body th:nth-child(n+1) { text-align: left; }
+  .res-W { color: #1a7f4b; font-weight: 700; } .res-L { color: #b42318; font-weight: 700; } .res-T { color: var(--muted); font-weight: 700; }
+  @media (prefers-color-scheme: dark) { .res-W { color: #5fd18f; } .res-L { color: #ff8a80; } }
+  .none { color: var(--muted); font-size: 0.85rem; }
+  .dlg-seg { margin: 2px 0 8px; }
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .stat { padding: 7px; }
+    .stat b { font-size: 0.86rem; }
+    .stat span { font-size: 0.68rem; }
+    .dlg-body table { font-size: 0.82rem; }
+    .dlg-body table th, .dlg-body table td { padding: 5px 4px; }
+    .dlg-body table th, .dlg-body table td { letter-spacing: 0; }
+    .dlg-body table td:nth-child(3) { white-space: normal; }
+    .dlg-body .orec { font-size: 0.74rem; }
+    .dvtag { margin-left: 3px; padding: 0 2px; font-size: 0.62rem; }
+  }
+  .dlg-body tr[hidden] { display: none; }
+  .dvtag { font-size: 0.7rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
+  td.pos, td.neg { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .orec { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; margin-left: 4px; font-weight: 400; }
+
+  /* タブ */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 14px 0 6px; overflow-x: auto; }
+  .tab { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted); font: inherit; font-weight: 600;
+         padding: 8px 16px; cursor: pointer; white-space: nowrap; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .panel[hidden], #board[hidden], #picture[hidden], .tabs[hidden], #legend[hidden] { display: none; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 12px 0 4px; }
+  .seg button { background: var(--surface); color: var(--muted); border: 0; padding: 5px 14px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+
+  /* Playoff Picture: 状況ボード */
+  .board { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 10px; }
+  @media (min-width: 900px) { .board { grid-template-columns: 1fr 1fr; } }
+  .bcard { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; border-top: 6px solid var(--c); }
+  .bcard.AFC { --c: var(--afc); } .bcard.NFC { --c: var(--nfc); }
+  .bcard h2 { margin: 0; padding: 10px 14px 6px; font-size: 1.1rem; }
+  .bgroup { margin: 0; padding: 6px 14px 2px; font-size: 0.72rem; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+  .prow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto 64px; align-items: center; gap: 8px; width: 100%;
+          background: none; border: 0; border-top: 1px solid var(--line); color: inherit; font: inherit; text-align: left;
+          padding: 7px 14px; cursor: pointer; }
+  .prow:hover, .prow:focus-visible { background: var(--hover); outline: none; }
+  .prow.cut { border-top: 2px dashed var(--muted); }
+  .prow .sd { font-weight: 800; font-size: 1.05rem; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+  .prow .nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .prow .nm small { color: var(--muted); font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow .rc { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.9rem; }
+  .prow .pb { position: relative; height: 18px; background: var(--lead); border-radius: 4px; overflow: hidden; }
+  .prow .pb i { position: absolute; inset: 0 auto 0 0; background: var(--c); opacity: 0.35; }
+  .prow .pb b { position: relative; display: block; text-align: right; padding-right: 5px; font-size: 0.72rem; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .chip { font-size: 0.72rem; font-weight: 700; border-radius: 10px; padding: 1px 8px; white-space: nowrap; border: 1px solid currentColor; }
+  .chip.clinch { color: #1a7f4b; background: rgba(26,127,75,0.12); }
+  .chip.fav { color: #1a7f4b; }
+  .chip.mid { color: #8a6d00; }
+  .chip.tough { color: #b42318; }
+  .chip.elim { color: var(--muted); border-style: dashed; }
+  @media (prefers-color-scheme: dark) { .chip.clinch, .chip.fav { color: #5fd18f; } .chip.mid { color: #e6c84f; } .chip.tough { color: #ff8a80; } }
+  .elim-line { padding: 8px 14px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .elim-line .dot { width: 18px; height: 18px; }
+  .legend { color: var(--muted); font-size: 0.78rem; margin: 10px 2px 0; }
+  @media (max-width: 520px) { .prow { grid-template-columns: 22px minmax(0, 1fr) auto 52px; } .prow .chip { display: none; } }
+  .cm { display: inline-block; margin-left: 6px; font-size: 0.7rem; font-weight: 800; border-radius: 3px; padding: 0 4px; line-height: 1.3; cursor: help; }
+  .cm.z, .cm.y, .cm.x { color: #1a7f4b; background: rgba(26,127,75,0.14); }
+  .cm.e { color: var(--muted); background: var(--lead); }
+  @media (prefers-color-scheme: dark) { .cm.z, .cm.y, .cm.x { color: #5fd18f; } }
+  .tab:focus-visible, .seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .cn { font-size: 0.72rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  td.net, td.strk { font-variant-numeric: tabular-nums; font-weight: 600; }
+  td.pos { color: #1a7f4b; } td.neg { color: #b42318; }
+  @media (prefers-color-scheme: dark) { td.pos { color: #5fd18f; } td.neg { color: #ff8a80; } }
+  /* ---- Playoff Picture ---- */
+  .pp { --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif; margin-top: 14px; }
+  .pp-hero { position: relative; overflow: hidden; border-radius: 6px; padding: 34px 28px 30px; color: #fff;
+             background: repeating-linear-gradient(135deg, rgba(255,255,255,0.035) 0 2px, transparent 2px 14px),
+                         radial-gradient(120% 140% at 80% 0%, #1f3a63 0%, #0d1b33 55%, #081224 100%); }
+  .pp-hero h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: clamp(2.6rem, 8vw, 4.6rem);
+                line-height: 0.9; letter-spacing: -0.01em; text-transform: uppercase; }
+  .pp-hero p { margin: 10px 0 0; color: rgba(255,255,255,0.72); font-size: 0.9rem; letter-spacing: 0.04em; }
+  .pp-hero::after { content: ""; position: absolute; right: -40px; top: -40px; width: 260px; height: 260px; border-radius: 50%;
+                    border: 28px solid rgba(255,255,255,0.05); }
+  .confsw { display: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin: 16px 0 0; }
+  .confsw button { font: inherit; font-weight: 800; letter-spacing: 0.06em; border: 0; background: var(--surface); color: var(--muted); padding: 6px 22px; cursor: pointer; }
+  .confsw button[aria-pressed="true"].sw-AFC { background: var(--afc); color: #fff; }
+  .confsw button[aria-pressed="true"].sw-NFC { background: var(--nfc); color: #fff; }
+  .confsw button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .pp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; }
+  .pp-conf { font-family: var(--display); font-style: italic; font-weight: 900; font-size: clamp(2.6rem, 6vw, 3.6rem);
+             line-height: 1; margin: 30px 0 14px; text-transform: uppercase; }
+  .pp-sec { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 30px 0 12px; }
+  .pp-sec h3 { margin: 0; font-family: var(--display); font-style: italic; font-weight: 900; font-size: clamp(1.6rem, 4vw, 2.1rem);
+               line-height: 1; text-transform: uppercase; }
+  .pp-sec p { margin: 4px 0 0; color: var(--muted); font-size: 0.85rem; }
+  .pp-sec .src { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); border: 1px solid var(--line);
+                 border-radius: 4px; padding: 6px 10px; text-transform: uppercase; }
+  .pp-empty { background: var(--lead); border-radius: 4px; padding: 7px 12px; font-size: 0.85rem; }
+  .pp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pp-chips button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; color: var(--ink);
+                     border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px 4px 6px; cursor: pointer; }
+  .pp-chips .dot { width: 22px; height: 22px; }
+  .pp-chips i { font-style: normal; color: #1a7f4b; font-weight: 800; }
+  .pp-chips.elim button { color: var(--muted); border-style: dashed; }
+  .pp-chips.elim .dot { filter: grayscale(1); opacity: 0.6; }
+  .cell { min-width: 0; margin-bottom: 14px; }
+  .pc { display: block; width: 100%; text-align: left; font: inherit; color: inherit; padding: 0; margin: 0;
+        background: var(--surface); border: 0; border-radius: 8px; overflow: hidden; cursor: pointer;
+        box-shadow: 0 1px 3px rgba(20, 33, 61, 0.08); transition: transform .12s ease, box-shadow .12s ease; }
+  .pc:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(20, 33, 61, 0.12); }
+  .pc:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .pc { transition: none; } .pc:hover { transform: none; } }
+  .pc-top { display: grid; grid-template-columns: 34px 64px minmax(0, 1fr); align-items: center; gap: 10px; padding: 14px 16px 12px; }
+  .pc-seed { text-align: center; line-height: 1; }
+  .pc-seed b { display: block; font-family: var(--display); font-style: italic; font-weight: 900; font-size: 2.5rem; }
+  .pc-seed small { display: block; margin-top: 2px; font-weight: 800; font-size: 0.72rem; color: var(--muted); min-height: 1em; }
+  .pc-seed small.ok { color: #1a7f4b; }
+  .pc-mark { width: 64px; height: 52px; display: grid; place-items: center; }
+  .pc-mark .dot { width: 40px; height: 40px; }
+  .pc-nick { font-family: var(--display); font-style: italic; font-weight: 900; text-transform: uppercase;
+             font-size: clamp(1.7rem, 3.2vw, 2.2rem); line-height: 0.95; overflow-wrap: anywhere; }
+  .pc-meta { color: var(--muted); font-size: 0.88rem; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .pc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--lead); padding: 8px 16px; }
+  .pc-next { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.82rem; }
+  .pc-opp { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface);
+            border-radius: 999px; padding: 2px 10px 2px 6px; font-weight: 800; font-size: 0.8rem; color: var(--ink); }
+  .pc-opp .dot { width: 16px; height: 16px; }
+  .pc-prob { display: flex; align-items: center; gap: 12px; }
+  .pc-prob .lab { font-size: 0.58rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); text-align: right; line-height: 1.3; }
+  .pc-prob .col { text-align: center; min-width: 42px; }
+  .pc-prob .col span { display: block; font-size: 0.56rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); }
+  .pc-prob .col b { display: block; font-family: var(--display); font-style: italic; font-weight: 900; font-size: 1.45rem; line-height: 1; color: var(--ink); }
+  .pc-prob .col.side b { font-size: 1.2rem; color: var(--muted); }
+  .pc-prob .col.final b { font-size: 1.45rem; letter-spacing: 0.02em; }
+  .pc-prob .col.final.won b { color: #1a7f4b; }
+  .pc-prob .col.final.out b { color: var(--muted); }
+  @media (prefers-color-scheme: dark) { .pc-prob .col.final.won b { color: #5fd18f; } }
+  @media (prefers-color-scheme: dark) { .pc-seed small.ok, .pp-chips i { color: #5fd18f; } .pc { box-shadow: none; } }
+  @media (max-width: 899px) {
+    .confsw { display: inline-flex; }
+    .pp-grid { grid-template-columns: minmax(0, 1fr); }
+    .pp-conf { display: none; }
+    .pp[data-conf="AFC"] .NFC, .pp[data-conf="NFC"] .AFC { display: none; }
+    .cell.empty { display: none; }
+  }
+  @media (max-width: 520px) {
+    .pp-hero { padding: 26px 18px 22px; }
+    .pc-top { grid-template-columns: 30px 52px minmax(0, 1fr); padding: 12px 12px 10px; gap: 8px; }
+    .pc-seed b { font-size: 2.1rem; }
+    .pc-mark { width: 52px; height: 46px; }
+    .pc-foot { padding: 8px 12px; }
+    .pc-prob .lab { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>NFL 2026 順位表</h1><button id="logout" type="button" hidden>ログアウト</button></div>
+  <p class="meta" id="meta">読み込み中…</p>
+  <p class="meta">チーム名をクリックすると、戦績・今後の試合などの詳細が開きます。</p>
+  <p id="status" role="status"></p>
+  <nav class="tabs" id="tabs" role="tablist" hidden>
+    <button class="tab" role="tab" id="tab-standings" aria-controls="panel-standings" data-tab="standings" aria-selected="true" type="button">順位表</button>
+    <button class="tab" role="tab" id="tab-picture" aria-controls="panel-picture" data-tab="picture" aria-selected="false" type="button">Playoff Picture</button>
+  </nav>
+  <div class="panel" id="panel-standings" role="tabpanel" aria-labelledby="tab-standings" hidden>
+    <h2 class="sec" id="st-title" hidden>ディビジョン別順位</h2>
+    <div class="grid" id="grid"></div>
+    <p class="legend">z - Clinched first-round bye  ·  y - Clinched division  ·  x - Clinched playoff berth  ·  e - Eliminated。行をクリックするとチーム詳細が開きます。</p>
+  </div>
+  <div class="panel" id="panel-picture" role="tabpanel" aria-labelledby="tab-picture" hidden>
+    <div class="seg" id="picmode" role="group" aria-label="表示方法">
+      <button type="button" data-mode="status" aria-pressed="true">状況ボード</button>
+      <button type="button" data-mode="bracket" aria-pressed="false">トーナメント表</button>
+    </div>
+    <div id="board" class="board"></div>
+    <p class="legend" id="legend"></p>
+    <section id="picture" hidden>
+      <h2 class="sec">Playoff Picture(現時点の順位から)</h2>
+      <div class="bracket-wrap"><div class="bracket" id="bracket"></div></div>
+      <p class="bubble" id="bubble"></p>
+    </section>
+  </div>
+  <footer>Data: nflverse。順位はNFL公式のタイブレーク規則(一部の後段ルールは未実装)に基づきます。<span id="simnote"></span><br>PO確率は、対戦相手の強さを補正した得失点差でチーム力を推定し、ホーム有利を約2点として残り試合をシミュレーションした独自の簡易推定です。公式やメディアの数値とは一致しません。NFLおよび各チームとは関係のない、個人の学習用アプリです。</footer>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head"><h2 id="dlg-title"></h2><button class="dlg-close" id="dlg-close" type="button">閉じる</button></div>
+  <div class="dlg-body" id="dlg-body"></div>
+</dialog>
+
+<script src="config.js"></script>
+<script>
+const API_URL = (window.APP_CONFIG || {}).apiUrl || "";   // config.js の apiUrl を使う
+const DIVISIONS = ["East", "North", "South", "West"];
+
+// ---- Cognito(ホストUI + 認可コード + PKCE) ----
+const CFG = window.APP_CONFIG || {};   // config.js で設定(CognitoのドメインとクライアントID)
+const AUTH = {
+  domain: CFG.domain || "",
+  clientId: CFG.clientId || "",
+  redirectUri: location.origin + "/",   // Cognitoの「許可されているコールバックURL」と完全一致させる
+};
+const TOKEN_KEY = "nfl_tokens";
+
+const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const randomString = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const saveTokens = t => localStorage.setItem(TOKEN_KEY, JSON.stringify(t));
+const loadTokens = () => { try { return JSON.parse(localStorage.getItem(TOKEN_KEY)); } catch { return null; } };
+
+async function startLogin() {
+  const verifier = randomString(48);
+  const state = randomString(16);
+  sessionStorage.setItem("pkce_verifier", verifier);
+  sessionStorage.setItem("pkce_state", state);
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const q = new URLSearchParams({
+    response_type: "code", client_id: AUTH.clientId, redirect_uri: AUTH.redirectUri,
+    scope: "openid email", code_challenge: challenge, code_challenge_method: "S256", state,
+  });
+  location.assign(`${AUTH.domain}/oauth2/authorize?${q}`);
+}
+
+async function tokenRequest(params) {
+  const res = await fetch(`${AUTH.domain}/oauth2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: AUTH.clientId, ...params }),
+  });
+  if (!res.ok) throw new Error(`token HTTP ${res.status}`);
+  return res.json();
+}
+
+function storeFromResponse(r, old) {
+  saveTokens({
+    access_token: r.access_token,
+    refresh_token: r.refresh_token || (old && old.refresh_token),
+    expires_at: Date.now() + (r.expires_in - 60) * 1000,
+  });
+}
+
+// ログイン後のリダイレクト(?code=...&state=...)を処理する
+async function handleCallback() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has("code")) return;
+  const code = p.get("code"), state = p.get("state");
+  const verifier = sessionStorage.getItem("pkce_verifier");
+  const expected = sessionStorage.getItem("pkce_state");
+  history.replaceState(null, "", location.pathname);   // URLからcodeを消す
+  if (!verifier || state !== expected) throw new Error("ログインの状態が一致しません。もう一度お試しください");
+  sessionStorage.removeItem("pkce_verifier");
+  sessionStorage.removeItem("pkce_state");
+  storeFromResponse(await tokenRequest({
+    grant_type: "authorization_code", code, redirect_uri: AUTH.redirectUri, code_verifier: verifier,
+  }));
+}
+
+// 有効なアクセストークンを返す。無ければリフレッシュし、それも無理ならnull
+async function getToken() {
+  const t = loadTokens();
+  if (!t) return null;
+  if (t.expires_at > Date.now()) return t.access_token;
+  if (!t.refresh_token) return null;
+  try {
+    storeFromResponse(await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh_token }), t);
+    return loadTokens().access_token;
+  } catch { return null; }
+}
+
+function logout() {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem("auth_retry");
+  location.assign(`${AUTH.domain}/logout?` + new URLSearchParams({ client_id: AUTH.clientId, logout_uri: AUTH.redirectUri }));
+}
+
+// 略称: [チーム名, メインカラー, サブカラー]
+const TEAM_INFO = {
+  ARI: ["Arizona Cardinals", "#97233F", "#FFB612"], ATL: ["Atlanta Falcons", "#A71930", "#000000"],
+  BAL: ["Baltimore Ravens", "#241773", "#9E7C0C"], BUF: ["Buffalo Bills", "#00338D", "#C60C30"],
+  CAR: ["Carolina Panthers", "#0085CA", "#101820"], CHI: ["Chicago Bears", "#0B162A", "#C83803"],
+  CIN: ["Cincinnati Bengals", "#FB4F14", "#000000"], CLE: ["Cleveland Browns", "#311D00", "#FF3C00"],
+  DAL: ["Dallas Cowboys", "#003594", "#869397"], DEN: ["Denver Broncos", "#FB4F14", "#002244"],
+  DET: ["Detroit Lions", "#0076B6", "#B0B7BC"], GB: ["Green Bay Packers", "#203731", "#FFB612"],
+  HOU: ["Houston Texans", "#03202F", "#A71930"], IND: ["Indianapolis Colts", "#002C5F", "#A2AAAD"],
+  JAX: ["Jacksonville Jaguars", "#006778", "#D7A22A"], KC: ["Kansas City Chiefs", "#E31837", "#FFB81C"],
+  LV: ["Las Vegas Raiders", "#000000", "#A5ACAF"], LAC: ["Los Angeles Chargers", "#0080C6", "#FFC20E"],
+  LA: ["Los Angeles Rams", "#003594", "#FFA300"], MIA: ["Miami Dolphins", "#008E97", "#FC4C02"],
+  MIN: ["Minnesota Vikings", "#4F2683", "#FFC62F"], NE: ["New England Patriots", "#002244", "#C60C30"],
+  NO: ["New Orleans Saints", "#D3BC8D", "#101820"], NYG: ["New York Giants", "#0B2265", "#A71930"],
+  NYJ: ["New York Jets", "#125740", "#000000"], PHI: ["Philadelphia Eagles", "#004C54", "#A5ACAF"],
+  PIT: ["Pittsburgh Steelers", "#FFB612", "#101820"], SF: ["San Francisco 49ers", "#AA0000", "#B3995D"],
+  SEA: ["Seattle Seahawks", "#002244", "#69BE28"], TB: ["Tampa Bay Buccaneers", "#D50A0A", "#FF7900"],
+  TEN: ["Tennessee Titans", "#0C2340", "#4B92DB"], WAS: ["Washington Commanders", "#5A1414", "#FFB612"],
+};
+
+let DATA = null;
+let STATUS = {};
+let STREAKS = {};
+let CLINCH = {};
+let SOS = {};
+let PAST = {};
+// 連勝・連敗: 終了済みの試合を日付順に並べ、直近から同じ結果が続く数を数える(W6=6連勝、L2=2連敗、T=引き分け)
+function computeStreaks(games) {
+  const done = (games || []).filter(g => g.away_score !== undefined && g.home_score !== undefined)
+    .sort((a, b) => String(a.gameday || "").localeCompare(String(b.gameday || "")) || (a.week || 0) - (b.week || 0));
+  const res = {};
+  done.forEach(g => {
+    [[g.home_team, g.home_score, g.away_score], [g.away_team, g.away_score, g.home_score]].forEach(([t, mine, theirs]) => {
+      (res[t] = res[t] || []).push(mine > theirs ? "W" : mine < theirs ? "L" : "T");
+    });
+  });
+  const out = {};
+  Object.keys(res).forEach(t => {
+    const r = res[t], last = r[r.length - 1];
+    let n = 0;
+    for (let i = r.length - 1; i >= 0 && r[i] === last; i--) n++;
+    out[t] = { text: last === "T" ? "T" : last + n, kind: last === "W" ? "pos" : last === "L" ? "neg" : "" };
+  });
+  return out;
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+// チームのアイコン: チームカラーの丸(商標にあたる画像は使わない)
+function dot(team) {
+  const d = el("span", undefined, "dot");
+  const info = TEAM_INFO[team];
+  if (info) { d.style.background = info[1]; d.style.borderColor = info[2]; }
+  return d;
+}
+function teamTag(team) {
+  const s = el("span", undefined, "tm");
+  s.appendChild(dot(team));
+  s.appendChild(document.createTextNode(team));
+  return s;
+}
+// 対戦相手の表示: アイコン + 略称 + 現在の成績(例: GB (6-4))
+function oppTag(team) {
+  const wrap = el("span", undefined, "opp");
+  wrap.appendChild(teamTag(team));
+  const t = ((DATA && DATA.standings) || []).find(x => x.team === team);
+  if (t) wrap.appendChild(el("span", ` (${fmtRec(t)})`, "orec"));
+  return wrap;
+}
+const fmtPct = p => (p >= 1 ? "1.000" : p.toFixed(3).replace(/^0/, ""));
+const fmtRec = t => `${t.wins}-${t.losses}` + (t.ties ? `-${t.ties}` : "");
+// まだ確定していないので、100%・0%とは表示しない
+const fmtProb = p => p === undefined || p === null ? "–"
+  : p >= 0.999 ? ">99.9%" : p < 0.001 ? "<0.1%" : (p * 100).toFixed(1) + "%";
+const fmtRating = r => r === undefined || r === null ? "–" : (r > 0 ? "+" : "") + Number(r).toFixed(1);
+const ratingOf = team => { const t = ((DATA && DATA.standings) || []).find(x => x.team === team); return t ? t.rating : undefined; };
+// 地区内・カンファレンス内などの成績(例: 3-1 / 3-1-1)。値が無ければ「–」
+const fmtSplit = (t, pre) => t[pre + "_wins"] === undefined ? "–"
+  : `${t[pre + "_wins"]}-${t[pre + "_losses"]}` + (t[pre + "_ties"] ? `-${t[pre + "_ties"]}` : "");
+const teamOf = team => ((DATA && DATA.standings) || []).find(x => x.team === team);
+const sameDivision = (a, b) => { const x = teamOf(a), y = teamOf(b); return !!(x && y && x.conference === y.conference && x.division === y.division); };
+const fmtSigned = v => v === undefined || v === null || Number.isNaN(v) ? "–" : (v > 0 ? "+" : "") + Number(v).toFixed(1);
+const fmtDiff = d => (d > 0 ? "+" : "") + d;
+const fmtDate = d => d ? d.slice(5).replace("-", "/") : "";
+
+// ---- ディビジョン別の順位表 ----
+function divisionTable(conf, div, teams) {
+  const box = el("section", undefined, "div");
+  box.appendChild(el("h3", `${conf} ${div}`));
+  const table = el("table");
+  const head = el("tr");
+  ["チーム", "成績", "DIV", "CONF", "勝率", "NET", "STRK", "地区優勝", "PO進出"].forEach(h => head.appendChild(el("th", h)));
+  table.appendChild(el("thead")).appendChild(head);
+  const body = el("tbody");
+  teams.forEach(t => {
+    const tr = el("tr");
+    tr.dataset.team = t.team;
+    tr.tabIndex = 0;
+    const first = el("td");
+    first.appendChild(teamTag(t.team));
+    const stt = STATUS[t.team] || {};
+    const mk = stt.byeClinched ? ["z", "Clinched first-round bye"] : stt.divClinched ? ["y", "Clinched division"] : stt.poClinched ? ["x", "Clinched playoff berth"] : stt.poElim ? ["e", "Eliminated"] : null;
+    if (mk) { const m = el("span", mk[0], "cm " + mk[0]); m.title = mk[1]; first.appendChild(m); }
+    tr.appendChild(first);
+    tr.appendChild(el("td", fmtRec(t)));
+    tr.appendChild(el("td", fmtSplit(t, "div")));
+    tr.appendChild(el("td", fmtSplit(t, "conf")));
+    tr.appendChild(el("td", fmtPct(t.pct)));
+    const net = t.pf - t.pa;
+    tr.appendChild(el("td", fmtDiff(net), "net " + (net > 0 ? "pos" : net < 0 ? "neg" : "")));
+    const sk = STREAKS[t.team];
+    tr.appendChild(el("td", sk ? sk.text : "–", "strk " + (sk ? sk.kind : "")));
+    tr.appendChild(el("td", fmtProb(t.div_prob)));
+    tr.appendChild(el("td", fmtProb(t.po_prob)));
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  box.appendChild(table);
+  return box;
+}
+
+// ---- Playoff Picture(トーナメント表) ----
+// 列: 1〜3=AFC(1回戦,地区戦,決勝)  4=Super Bowl  5〜7=NFC(決勝,地区戦,1回戦)  行: 見出し + 8行
+function renderBracket(data) {
+  const pic = data.picture || {};
+  if (!pic.AFC || !pic.NFC || pic.AFC.seeds.length < 7 || pic.NFC.seeds.length < 7) return;
+  const g = document.getElementById("bracket");
+  g.textContent = "";
+
+  const place = (node, col, row, span) => {
+    node.style.gridColumn = String(col);
+    node.style.gridRow = `${row + 1} / span ${span}`;   // +1 は見出し行の分
+    g.appendChild(node);
+  };
+  const heading = (text, col, conf) => {
+    const h = el("div", text, "bh" + (conf ? " " + conf : ""));
+    h.style.gridColumn = String(col); h.style.gridRow = "1";
+    g.appendChild(h);
+  };
+  const teamSlot = t => {
+    const b = el("button", undefined, "slot");
+    b.type = "button"; b.dataset.team = t.team;
+    b.appendChild(el("span", String(t.seed), "seed"));
+    b.appendChild(teamTag(t.team));
+    b.appendChild(el("span", fmtRec(t), "rec"));
+    return b;
+  };
+  const tbd = text => el("div", text, "slot tbd");
+  const box = (slots, cls) => { const m = el("div", undefined, "match " + cls); slots.forEach(s => m.appendChild(s)); return m; };
+
+  [["AFC", [1, 2, 3], "l"], ["NFC", [7, 6, 5], "r"]].forEach(([conf, cols, side]) => {
+    const [cWC, cDIV, cCF] = cols;
+    const seed = n => pic[conf].seeds.find(s => s.seed === n);
+    heading(`${conf} ワイルドカード`, cWC, conf);
+    heading("ディビジョナル", cDIV, conf);
+    heading(`${conf} 決勝`, cCF, conf);
+
+    place(box([teamSlot(seed(1))], `one ${side}`), cWC, 1, 2);            // 1位は1回戦免除
+    [[2, 7, 3], [3, 6, 5], [4, 5, 7]].forEach(([hi, lo, row]) =>
+      place(box([teamSlot(seed(hi)), teamSlot(seed(lo))], side), cWC, row, 2));
+    place(box([tbd("1位(免除)"), tbd("最低シードの勝者")], `mid ${side}`), cDIV, 1, 4);
+    place(box([tbd("勝者"), tbd("勝者")], `mid ${side}`), cDIV, 5, 4);
+    place(box([tbd("勝者"), tbd("勝者")], `mid ${side}`), cCF, 1, 8);
+  });
+  heading("Super Bowl", 4);
+  place(box([tbd("AFC 王者"), tbd("NFC 王者")], "mid last"), 4, 1, 8);
+
+  const bub = ["AFC", "NFC"].map(c => {
+    const b = pic[c].bubble || [];
+    return b.length ? `${c}: ` + b.map(t => `${t.seed}位 ${t.team}(${fmtRec(t)})`).join("、") : "";
+  }).filter(Boolean).join("　/　");
+  document.getElementById("bubble").textContent = bub ? "ON THE BUBBLE " + bub : "";
+}
+
+// 残り日程の厳しさ: 残り試合の相手のチーム力の平均を、32チームで順位づけ(1位=最も厳しい)
+function computeSos(data) {
+  const rating = {};
+  (data.standings || []).forEach(t => { if (t.rating !== undefined && t.rating !== null) rating[t.team] = Number(t.rating); });
+  const sum = {}, cnt = {};
+  (data.games || []).forEach(g => {
+    if (g.away_score !== undefined && g.home_score !== undefined) return;
+    [[g.away_team, g.home_team], [g.home_team, g.away_team]].forEach(([me, opp]) => {
+      if (rating[opp] === undefined) return;
+      sum[me] = (sum[me] || 0) + rating[opp];
+      cnt[me] = (cnt[me] || 0) + 1;
+    });
+  });
+  const avg = Object.keys(cnt).map(t => [t, sum[t] / cnt[t]]).sort((x, y) => y[1] - x[1]);
+  const out = {};
+  avg.forEach(([t], i) => { out[t] = i + 1; });
+  return out;
+}
+const sosText = team => SOS[team] ? `${SOS[team]}位/32` : "–";
+// ここまでの日程: 対戦済みの相手の成績を合算した勝率(NFL公式の Strength of Schedule と同じ計算。2回対戦した相手は2回数える)と、
+// 現在の勝率が5割以上のチームとの対戦成績
+const isWinning = team => { const t = teamOf(team); return !!t && Number(t.pct) >= 0.5; };
+function computePast(data) {
+  const by = {}, acc = {};
+  (data.standings || []).forEach(t => { by[t.team] = t; acc[t.team] = { half: 0, gp: 0, w: 0, l: 0, t: 0 }; });
+  (data.games || []).forEach(g => {
+    if (g.away_score === undefined || g.home_score === undefined) return;
+    [[g.away_team, g.home_team, g.away_score, g.home_score], [g.home_team, g.away_team, g.home_score, g.away_score]].forEach(([me, opp, mine, theirs]) => {
+      const a = acc[me], o = by[opp];
+      if (!a || !o) return;
+      a.half += 2 * o.wins + o.ties;
+      a.gp += o.wins + o.losses + o.ties;
+      if (Number(o.pct) >= 0.5) a[mine > theirs ? "w" : mine < theirs ? "l" : "t"] += 1;
+    });
+  });
+  const out = {};
+  Object.keys(acc).filter(t => acc[t].gp).forEach(t => {
+    const a = acc[t];
+    out[t] = { pct: a.half / (2 * a.gp), rec: `${a.w}-${a.l}` + (a.t ? `-${a.t}` : ""), n: a.w + a.l + a.t };
+  });
+  // 1位 = 最も厳しい日程だったチーム。同じ勝率は同じ順位
+  Object.keys(out).forEach(t => { out[t].rank = 1 + Object.keys(out).filter(o => out[o].pct > out[t].pct + 1e-9).length; });
+  return out;
+}
+// クリンチナンバーの表示用。確定済み・敗退済み・残り試合なしは、その旨を出す
+function clinchStat(team, kind) {
+  const c = CLINCH[team], s = STATUS[team] || {};
+  if (s.poElim) return "ELIMINATED";
+  if (kind === "div" && s.divClinched) return "CLINCHED";
+  if (kind === "po" && (s.poClinched || s.divClinched)) return "CLINCHED";
+  if (!c || !c.rem) return "–";
+  const k = kind === "div" ? c.div : c.po;
+  if (k === null) return kind === "div" && c.divTie ? "全勝で同率首位" : "自力では不可";
+  return `あと${k}勝`;
+}
+
+// ---- チーム詳細 ----
+function gamesOf(team) {
+  return (DATA.games || []).filter(g => g.away_team === team || g.home_team === team);
+}
+function openTeam(team) {
+  const t = (DATA.standings || []).find(s => s.team === team);
+  if (!t) return;
+  const info = TEAM_INFO[team];
+  const title = document.getElementById("dlg-title");
+  title.textContent = "";
+  title.appendChild(dot(team));
+  title.appendChild(document.createTextNode(info ? info[0] : team));
+
+  const body = document.getElementById("dlg-body");
+  body.textContent = "";
+
+  const isOpen = g => g.away_score === undefined || g.home_score === undefined;
+  const upc = gamesOf(team).filter(isOpen);
+  const probOf = g => g.p_home === undefined ? undefined : (g.home_team === team ? g.p_home : 1 - g.p_home);
+  const probs = upc.map(probOf).filter(p => p !== undefined);
+  const expWins = probs.length ? probs.reduce((x, y) => x + Number(y), 0) : undefined;
+  const divLeft = upc.filter(g => sameDivision(team, g.away_team === team ? g.home_team : g.away_team)).length;
+  const stats = el("div", undefined, "stats");
+  [["成績", fmtRec(t)], ["勝率", fmtPct(t.pct)], ["得点", String(t.pf)], ["失点", String(t.pa)],
+   ["得失点差", fmtDiff(t.diff)], ["チーム力", fmtSigned(t.rating)],
+   ["DIV", fmtSplit(t, "div") + (t.div_wins === undefined ? "" : `(残り${divLeft})`)], ["CONF", fmtSplit(t, "conf")],
+   ["予想勝数(残り)", expWins === undefined ? "–" : `${expWins.toFixed(1)} / ${upc.length}`],
+   ["残り日程の難度", sosText(team)],
+   ["対戦相手の勝率", PAST[team] ? `${fmtPct(PAST[team].pct)} (${PAST[team].rank}位)` : "–"],
+   ["対 5割以上", PAST[team] && PAST[team].n ? PAST[team].rec : "–"],
+   // 確定・敗退したら「あと○勝」は意味がないので出さない
+   ["地区優勝まで", clinchStat(team, "div")], ["PO確定まで", clinchStat(team, "po")],
+   ["地区優勝", STATUS[team] && STATUS[team].divClinched ? "CLINCHED" : STATUS[team] && STATUS[team].poElim ? "ELIMINATED" : fmtProb(t.div_prob)],
+   ["PO進出", STATUS[team] && STATUS[team].poClinched ? "CLINCHED" : STATUS[team] && STATUS[team].poElim ? "ELIMINATED" : fmtProb(t.po_prob)]
+  ].filter(([label, value]) => !(/まで$/.test(label) && /^(CLINCHED|ELIMINATED)$/.test(value))).forEach(([label, value]) => {
+    const s = el("div", undefined, "stat");
+    s.appendChild(el("b", value));
+    s.appendChild(el("span", label));
+    stats.appendChild(s);
+  });
+  body.appendChild(stats);
+
+  const all = gamesOf(team);
+  const played = all.filter(g => g.away_score !== undefined && g.home_score !== undefined);
+  const upcoming = all.filter(g => g.away_score === undefined || g.home_score === undefined);
+
+  const opp = g => g.away_team === team ? g.home_team : g.away_team;
+  const prefix = g => g.away_team === team ? "@ " : "vs ";
+  const divTag = o => sameDivision(team, o) ? el("span", "地区", "dvtag") : null;
+
+  // 地区ライバルとの直接対決(同率のときの順位決めで最初に見られる項目)
+  const rivals = (DATA.standings || []).filter(x => x.team !== team && sameDivision(team, x.team));
+  if (rivals.length) {
+    body.appendChild(el("h3", "地区ライバルとの対戦"));
+    const rt = el("table");
+    const rh = el("tr");
+    ["相手", "今季の成績", "残り"].forEach(h => rh.appendChild(el("th", h)));
+    rt.appendChild(el("thead")).appendChild(rh);
+    const rb = el("tbody");
+    rivals.forEach(x => {
+      let w = 0, l = 0, tie = 0, left = 0;
+      gamesOf(team).filter(g => g.away_team === x.team || g.home_team === x.team).forEach(g => {
+        if (isOpen(g)) { left += 1; return; }
+        const mine = g.away_team === team ? g.away_score : g.home_score;
+        const theirs = g.away_team === team ? g.home_score : g.away_score;
+        if (mine > theirs) w += 1; else if (mine < theirs) l += 1; else tie += 1;
+      });
+      const tr = el("tr");
+      const c = el("td"); c.appendChild(oppTag(x.team)); tr.appendChild(c);
+      tr.appendChild(el("td", `${w}-${l}` + (tie ? `-${tie}` : "")));
+      tr.appendChild(el("td", left ? `${left}試合` : "なし"));
+      rb.appendChild(tr);
+    });
+    rt.appendChild(rb);
+    body.appendChild(rt);
+  }
+
+  body.appendChild(el("h3", "試合結果"));
+  if (!played.length) body.appendChild(el("p", "終了した試合はまだありません。", "none"));
+  else {
+    const strong = PAST[team] && PAST[team].n ? PAST[team] : null;
+    if (strong) {
+      const seg = el("div", undefined, "seg dlg-seg");
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", "試合結果の絞り込み");
+      [["すべて", false], [`勝率5割以上 (${strong.rec})`, true]].forEach(([label, only]) => {
+        const b = el("button", label);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(!only));
+        b.addEventListener("click", () => {
+          seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+          body.querySelectorAll("tr[data-weak]").forEach(r => { r.hidden = only; });
+        });
+        seg.appendChild(b);
+      });
+      body.appendChild(seg);
+    }
+    const table = el("table");
+    const hr = el("tr");
+    ["週", "日付", "相手", "結果", "スコア"].forEach(h => hr.appendChild(el("th", h)));
+    table.appendChild(el("thead")).appendChild(hr);
+    const tb = el("tbody");
+    played.forEach(g => {
+      const mine = g.away_team === team ? g.away_score : g.home_score;
+      const theirs = g.away_team === team ? g.home_score : g.away_score;
+      const r = mine > theirs ? "W" : mine < theirs ? "L" : "T";
+      const tr = el("tr");
+      if (!isWinning(opp(g))) tr.dataset.weak = "1";
+      tr.appendChild(el("td", String(g.week)));
+      tr.appendChild(el("td", fmtDate(g.gameday)));
+      const c = el("td"); c.appendChild(document.createTextNode(prefix(g))); c.appendChild(oppTag(opp(g)));
+      const dt = divTag(opp(g)); if (dt) c.appendChild(dt); tr.appendChild(c);
+      tr.appendChild(el("td", r, "res-" + r));
+      tr.appendChild(el("td", `${mine} - ${theirs}`));
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb);
+    body.appendChild(table);
+  }
+
+  body.appendChild(el("h3", "今後の試合"));
+  if (!upcoming.length) body.appendChild(el("p", "予定されている試合はありません。", "none"));
+  else {
+    const table = el("table");
+    const hr = el("tr");
+    ["週", "日付", "相手", "戦力差", "予想勝率"].forEach(h => hr.appendChild(el("th", h)));
+    table.appendChild(el("thead")).appendChild(hr);
+    const tb = el("tbody");
+    upcoming.forEach(g => {
+      const tr = el("tr");
+      tr.appendChild(el("td", String(g.week)));
+      tr.appendChild(el("td", fmtDate(g.gameday)));
+      const c = el("td"); c.appendChild(document.createTextNode(prefix(g))); c.appendChild(oppTag(opp(g)));
+      const dt = divTag(opp(g)); if (dt) c.appendChild(dt); tr.appendChild(c);
+      const ro = ratingOf(opp(g));
+      const diffV = (t.rating === undefined || ro === undefined) ? undefined : Number(t.rating) - Number(ro);
+      tr.appendChild(el("td", fmtSigned(diffV), diffV === undefined ? "" : diffV > 0 ? "pos" : diffV < 0 ? "neg" : ""));
+      const pw = probOf(g);
+      tr.appendChild(el("td", pw === undefined ? "–" : `${Math.round(pw * 100)}%`, pw === undefined ? "" : pw >= 0.6 ? "pos" : pw <= 0.4 ? "neg" : ""));
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb);
+    body.appendChild(table);
+    body.appendChild(el("p", "戦力差: 自チームのチーム力 − 相手のチーム力(点)。マイナスは相手のほうが強い。予想勝率: 戦力差にホーム有利(約2点)を加えて計算した、このチームが勝つ確率。相手の成績は現在のもの。", "none"));
+  }
+  const dlg = document.getElementById("dlg");
+  if (!dlg.open) dlg.showModal();
+  body.scrollTop = 0;
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-team]");
+  if (t && DATA) openTeam(t.dataset.team);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const t = e.target.closest && e.target.closest("tr[data-team]");
+  if (t && DATA) openTeam(t.dataset.team);
+});
+const dlg = document.getElementById("dlg");
+document.getElementById("dlg-close").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+
+// ---- 確定・敗退の判定(確実に言える場合だけ) ----
+// 勝率の「最悪(残り全敗)」と「最良(残り全勝)」だけで判定する。確実とは言えない場合は「確定」にしない。
+function computeStatus(data) {
+  const st = data.standings || [];
+  const left = {};
+  (data.games || []).forEach(g => {
+    if (g.away_score === undefined || g.home_score === undefined) {
+      left[g.away_team] = (left[g.away_team] || 0) + 1;
+      left[g.home_team] = (left[g.home_team] || 0) + 1;
+    }
+  });
+  const E = 1e-9, info = {};
+  st.forEach(t => {
+    const gp = t.wins + t.losses + t.ties, rem = left[t.team] || 0, tot = (gp + rem) || 1;
+    info[t.team] = { t, rem, min: (t.wins + 0.5 * t.ties) / tot, max: (t.wins + 0.5 * t.ties + rem) / tot };
+  });
+  const out = {};
+  ["AFC", "NFC"].forEach(conf => {
+    const teams = st.filter(t => t.conference === conf);
+    const seeds = {};
+    (((data.picture || {})[conf] || {}).seeds || []).forEach(x => { seeds[x.team] = x.seed; });
+    const seasonOver = teams.every(t => info[t.team].rem === 0);
+    teams.forEach(t => {
+      const me = info[t.team];
+      const rivals = teams.filter(o => o.team !== t.team && o.division === t.division).map(o => info[o.team]);
+      const others = teams.filter(o => o.team !== t.team).map(o => info[o.team]);
+      const divClinched = rivals.every(r => me.min > r.max + E);
+      const divElim = rivals.some(r => r.min > me.max + E);
+      const couldBeAbove = others.filter(o => o.max >= me.min - E).length;   // 最悪の場合でも自分と並ぶ・上回れるチーム数
+      const surelyAbove = others.filter(o => o.min > me.max + E).length;     // 自分が全勝しても必ず上にいるチーム数
+      const byeClinched = others.every(o => o.max < me.min - E);   // 他の全チームが全勝しても自分に届かない = 第1シード確定
+      let poClinched = divClinched || couldBeAbove <= 2;
+      let poElim = divElim && surelyAbove >= 7;
+      if (seasonOver) { poClinched = !!seeds[t.team]; poElim = !seeds[t.team]; }
+      // バッチの判定(clinch: z/y/x/e)があれば合わせて使う。どちらも安全側の判定なので、どちらかが確定なら確定
+      const bc = t.clinch || "";
+      out[t.team] = {
+        divClinched: divClinched || (seasonOver && seeds[t.team] <= 4) || bc === "y" || bc === "z",
+        poClinched: poClinched || bc === "x" || bc === "y" || bc === "z",
+        poElim: poElim || bc === "e",
+        byeClinched: byeClinched || (seasonOver && seeds[t.team] === 1) || bc === "z",
+      };
+    });
+  });
+  return out;
+}
+
+// ---- クリンチナンバー: あと何勝で確定するか ----
+// 「自分がk勝(残りは全敗)しても確定するか」を k=0 から順に試す。
+// 他チームの結果は最も不利な場合(全勝)を仮定するので、実際より多めに出ることがある(保守的)。
+function computeClinch(data) {
+  const st = data.standings || [];
+  const left = {}, h2h = {};   // h2h["DEN|KC"] = 残りの直接対決の数
+  (data.games || []).forEach(g => {
+    if (g.away_score === undefined || g.home_score === undefined) {
+      left[g.away_team] = (left[g.away_team] || 0) + 1;
+      left[g.home_team] = (left[g.home_team] || 0) + 1;
+      [[g.away_team, g.home_team], [g.home_team, g.away_team]].forEach(([x, y]) => {
+        h2h[x + "|" + y] = (h2h[x + "|" + y] || 0) + 1;
+      });
+    }
+  });
+  const E = 1e-9, base = {};
+  st.forEach(t => {
+    const gp = t.wins + t.losses + t.ties, rem = left[t.team] || 0;
+    base[t.team] = { t, rem, tot: (gp + rem) || 1, pts: t.wins + 0.5 * t.ties };
+  });
+  const out = {};
+  st.forEach(t => {
+    const me = base[t.team];
+    const conf = st.filter(o => o.conference === t.conference && o.team !== t.team).map(o => base[o.team]);
+    const rivals = conf.filter(o => o.t.division === t.division);
+    // 自分が残り k 勝(rem-k 敗)のとき、相手 o の最高勝率。
+    // 自分が勝った直接対決は相手の負けになる。負ける試合は相手にとって最も都合よく(直接対決から)選ばれると考える
+    const maxOf = (o, k) => {
+      const vs = h2h[t.team + "|" + o.t.team] || 0;
+      const lostToO = Math.min(me.rem - k, vs);
+      return (o.pts + o.rem - (vs - lostToO)) / o.tot;
+    };
+    let div = null, po = null;
+    for (let k = 0; k <= me.rem; k++) {
+      const mine = (me.pts + k) / me.tot;
+      if (div === null && rivals.every(o => mine > maxOf(o, k) + E)) div = k;
+      // プレーオフ: 自分と並ぶか上回れるチームが2つ以下なら、7枠に必ず入る
+      if (po === null && conf.filter(o => maxOf(o, k) >= mine - E).length <= 2) po = k;
+      if (div !== null && po !== null) break;
+    }
+    if (div !== null && (po === null || div < po)) po = div;   // 地区優勝が決まればPOも確定
+    // 全勝すれば少なくとも同率首位になれるか(その先はタイブレーク次第)
+    const best = (me.pts + me.rem) / me.tot;
+    const divTie = div === null && rivals.every(o => best >= maxOf(o, me.rem) - E);
+    // バッチが計算した「あと何勝」(-1 = 自力では不可)があれば、そちらを使う(直接対決やタイブレークまで考えた値)
+    const fromBatch = v => v === undefined || v === null ? undefined : (Number(v) < 0 ? null : Number(v));
+    const bd = fromBatch(t.magic_div), bp = fromBatch(t.magic_po);
+    if (bd !== undefined) div = bd;
+    if (bp !== undefined) po = bp;
+    out[t.team] = { div, po, divTie: bd === undefined ? divTie : false, rem: me.rem };
+  });
+  return out;
+}
+
+function statusChip(team, stat) {
+  const s = stat[team.team] || {};
+  if (s.poElim) return ["elim", "敗退確定"];
+  if (s.byeClinched) return ["clinch", "第1シード確定(BYE)"];
+  if (s.divClinched) return ["clinch", "地区優勝確定"];
+  if (s.poClinched) return ["clinch", "プレーオフ進出確定"];
+  const p = team.po_prob;
+  if (p === undefined || p === null) return null;
+  return p >= 0.75 ? ["fav", "優勢"] : p >= 0.25 ? ["mid", "互角"] : ["tough", "劣勢"];
+}
+
+// ---- Playoff Picture: カード表示 ----
+// 確率の大きな表示用: 整数%、確定していないので 100%・0% とは書かない
+const fmtBig = p => p === undefined || p === null ? "–" : p >= 0.995 ? ">99%" : p < 0.005 ? "<1%" : Math.round(p * 100) + "%";
+const ORD = ["", "1st", "2nd", "3rd", "4th"];
+let BOARD_CONF = "AFC";
+try { BOARD_CONF = sessionStorage.getItem("nfl_conf") || "AFC"; } catch {}
+
+// 各チームの次の試合(未実施の試合のうち、いちばん早い週)
+function nextGames(data) {
+  const out = {};
+  (data.games || []).filter(g => g.away_score === undefined || g.home_score === undefined)
+    .sort((a, b) => (a.week - b.week) || String(a.gameday || "").localeCompare(String(b.gameday || "")))
+    .forEach(g => {
+      if (!out[g.away_team]) out[g.away_team] = { g, opp: g.home_team, away: true };
+      if (!out[g.home_team]) out[g.home_team] = { g, opp: g.away_team, away: false };
+    });
+  return out;
+}
+// 地区内の順位(API は地区ごとに順位順で返す)
+function divRanks(data) {
+  const out = {}, cnt = {};
+  (data.standings || []).forEach(t => {
+    const k = t.conference + t.division;
+    cnt[k] = (cnt[k] || 0) + 1;
+    out[t.team] = t.div_rank || cnt[k];
+  });
+  return out;
+}
+
+function renderBoard(data) {
+  const board = document.getElementById("board");
+  board.textContent = "";
+  board.className = "pp";
+  board.dataset.conf = BOARD_CONF;
+  const pic = data.picture || {};
+  const stat = computeStatus(data);
+  const nxt = nextGames(data);
+  const ranks = divRanks(data);
+  const by = {};
+  (data.standings || []).forEach(t => { by[t.team] = t; });
+  const CONFS = ["AFC", "NFC"];
+  const markOf = t => {
+    const s = stat[t.team] || {};
+    return s.byeClinched ? ["z", "Clinched first-round bye"] : s.divClinched ? ["y", "Clinched division"] : s.poClinched ? ["x", "Clinched playoff berth"] : null;
+  };
+
+  // 見出しの帯
+  const hero = el("div", undefined, "pp-hero");
+  hero.appendChild(el("h2", "Playoff Picture"));
+  const updAt = data.updated_at ? new Date(data.updated_at) : null;   // 保存は世界標準時。画面では見ている地域の時刻にする
+  const p2 = n => String(n).padStart(2, "0");
+  const upd = updAt && !Number.isNaN(updAt.getTime())
+    ? `${updAt.getFullYear()}-${p2(updAt.getMonth() + 1)}-${p2(updAt.getDate())} ${p2(updAt.getHours())}:${p2(updAt.getMinutes())}` : "";
+  hero.appendChild(el("p", `${data.season || ""} SEASON` + (upd ? `  ·  UPDATED ${upd}` : "")));
+  board.appendChild(hero);
+
+  // スマホ用: AFC / NFC の切替(PCでは左右に並ぶので表示しない)
+  const sw = el("div", undefined, "confsw");
+  sw.setAttribute("role", "group");
+  sw.setAttribute("aria-label", "カンファレンス");
+  CONFS.forEach(c => {
+    const b = el("button", c, "sw-" + c);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(c === BOARD_CONF));
+    b.addEventListener("click", () => {
+      BOARD_CONF = c;
+      try { sessionStorage.setItem("nfl_conf", c); } catch {}
+      renderBoard(DATA);
+    });
+    sw.appendChild(b);
+  });
+  board.appendChild(sw);
+
+  const grid = el("div", undefined, "pp-grid");
+  board.appendChild(grid);
+  CONFS.forEach(c => grid.appendChild(el("div", c, "pp-conf " + c)));
+
+  const card = (t, seed, conf) => {
+    const b = el("button", undefined, "pc");
+    b.type = "button";
+    b.dataset.team = t.team;
+    const mark = markOf(t);
+
+    const top = el("div", undefined, "pc-top");
+    const sd = el("div", undefined, "pc-seed");
+    sd.appendChild(el("b", String(seed)));
+    const sm = el("small", mark ? mark[0] : "", mark ? "ok" : "");
+    if (mark) sm.title = mark[1];
+    sd.appendChild(sm);
+    top.appendChild(sd);
+    const lg = el("div", undefined, "pc-mark");
+    lg.appendChild(dot(t.team));
+    top.appendChild(lg);
+    const nm = el("div");
+    const info = TEAM_INFO[t.team];
+    nm.appendChild(el("div", info ? info[0].split(" ").slice(-1)[0] : t.team, "pc-nick"));
+    const rk = ranks[t.team];
+    nm.appendChild(el("div", `${fmtRec(t)} • ${ORD[rk] || rk + "th"} ${conf} ${t.division}`, "pc-meta"));
+    top.appendChild(nm);
+    b.appendChild(top);
+
+    const foot = el("div", undefined, "pc-foot");
+    const nx = nxt[t.team];
+    const nextBox = el("div", undefined, "pc-next");
+    if (nx) {
+      nextBox.appendChild(el("span", `Week ${nx.g.week} ${nx.away ? "at" : "vs"}`));
+      const chip = el("span", undefined, "pc-opp");
+      chip.appendChild(dot(nx.opp));
+      chip.appendChild(document.createTextNode(nx.opp));
+      nextBox.appendChild(chip);
+    } else {
+      nextBox.appendChild(el("span", "Regular season complete"));
+    }
+    foot.appendChild(nextBox);
+
+    const s = stat[t.team] || {};
+    const pr = el("div", undefined, "pc-prob");
+    const lab = el("div", undefined, "lab");
+    lab.append("PLAYOFF", el("br"), "PROBABILITY");
+    pr.appendChild(lab);
+    const col = (label, v, cls) => {
+      const c = el("div", undefined, "col" + (cls ? " " + cls : ""));
+      c.appendChild(el("span", label));
+      c.appendChild(el("b", fmtBig(v)));
+      return c;
+    };
+    if (s.poClinched || s.poElim) {
+      lab.remove();
+      const c = el("div", undefined, "col final " + (s.poClinched ? "won" : "out"));
+      c.appendChild(el("span", s.byeClinched ? "FIRST-ROUND BYE" : s.divClinched ? `${conf} ${t.division}`.toUpperCase() : "PLAYOFFS"));
+      c.appendChild(el("b", s.poClinched ? "CLINCHED" : "ELIMINATED"));
+      pr.appendChild(c);
+    } else {
+      const showIf = nx && t.po_if_win !== undefined && t.po_if_lose !== undefined;
+      if (showIf) pr.appendChild(col("IF LOSE", t.po_if_lose, "side"));
+      pr.appendChild(col("CURRENT", t.po_prob));
+      if (showIf) pr.appendChild(col("IF WIN", t.po_if_win, "side"));
+    }
+    foot.appendChild(pr);
+    b.appendChild(foot);
+    return b;
+  };
+  const chip = (t, label) => {
+    const b = el("button");
+    b.type = "button";
+    b.dataset.team = t.team;
+    b.appendChild(dot(t.team));
+    if (label) b.appendChild(el("i", label));
+    b.appendChild(document.createTextNode(`${t.team} ${fmtRec(t)}`));
+    return b;
+  };
+  const section = (title, sub, withSource) => {
+    const h = el("div", undefined, "pp-sec");
+    const left = el("div");
+    left.appendChild(el("h3", title));
+    if (sub) left.appendChild(el("p", sub));
+    h.appendChild(left);
+    if (withSource) h.appendChild(el("span", "Playoff probability by 10,000 simulations", "src"));
+    grid.appendChild(h);
+  };
+
+  // カンファレンスごとの並び
+  const lists = {};
+  CONFS.forEach(conf => {
+    const p = pic[conf] || {};
+    const seeds = (p.seeds || []).map(x => ({ seed: x.seed, team: by[x.team] || x })).sort((a, b) => a.seed - b.seed);
+    const inSeeds = new Set(seeds.map(x => x.team.team));
+    const official = (p.bubble || []).map(x => x.team);
+    const sure = t => !!(stat[t.team] || {}).poClinched;
+    const rest = (data.standings || []).filter(t => t.conference === conf && !inSeeds.has(t.team) && !sure(t));
+    const alive = rest.filter(t => !(stat[t.team] || {}).poElim);
+    alive.sort((a, b) => {
+      const ia = official.indexOf(a.team), ib = official.indexOf(b.team);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return (b.po_prob || 0) - (a.po_prob || 0);
+    });
+    // 確定チームは、消化試合数の差で今の7位以内にいなくても必ず CLINCHED に入れる
+    const sureOut = (data.standings || []).filter(t => t.conference === conf && !inSeeds.has(t.team) && sure(t));
+    lists[conf] = {
+      alive,
+      hunt: seeds.filter(x => !sure(x.team)),
+      dead: rest.filter(t => (stat[t.team] || {}).poElim),
+      clinched: seeds.filter(x => sure(x.team)).concat(sureOut.map(t => ({ seed: "–", team: t }))),
+    };
+  });
+
+  // 左右(AFC/NFC)のカードを1行ずつ並べる
+  const cardRows = (key, toCard) => {
+    const n = Math.max(lists.AFC[key].length, lists.NFC[key].length);
+    for (let i = 0; i < n; i++) {
+      CONFS.forEach(conf => {
+        const x = lists[conf][key][i];
+        const cell = el("div", undefined, "cell " + conf + (x ? "" : " empty"));
+        if (x) cell.appendChild(toCard(x, i, conf));
+        grid.appendChild(cell);
+      });
+    }
+    return n;
+  };
+
+  // CLINCHED A PLAYOFF SPOT(進出が決まったチーム)
+  section("Clinched a Playoff Spot");
+  cardRows("clinched", (x, i, conf) => card(x.team, x.seed, conf));
+  CONFS.forEach(conf => {
+    const left = 7 - lists[conf].clinched.length;
+    const cell = el("div", undefined, "cell " + conf + (left > 0 ? "" : " empty"));
+    if (left > 0) cell.appendChild(el("div", left === 1 ? "There is 1 available Playoff spot" : `There are ${left} available Playoff spots`, "pp-empty"));
+    grid.appendChild(cell);
+  });
+
+  // IN THE HUNT(今の7位以内のうち、まだ決まっていないチーム)
+  if (lists.AFC.hunt.length || lists.NFC.hunt.length) {
+    section("In the Hunt", "If the season ended today these teams would also make the playoffs", true);
+    cardRows("hunt", (x, i, conf) => card(x.team, x.seed, conf));
+  }
+
+  // ON THE BUBBLE(8位以下で可能性が残るチーム)
+  if (lists.AFC.alive.length || lists.NFC.alive.length) {
+    section("On the Bubble", "These teams would be on the outside looking in if the season ended today");
+    cardRows("alive", (t, i, conf) => card(t, 8 + i, conf));
+  }
+
+  // ELIMINATED
+  if (lists.AFC.dead.length || lists.NFC.dead.length) {
+    section("Eliminated", "These teams have been eliminated from playoff contention");
+    CONFS.forEach(conf => {
+      const cell = el("div", undefined, "cell " + conf);
+      const w = el("div", undefined, "pp-chips elim");
+      lists[conf].dead.forEach(t => w.appendChild(chip(t)));
+      cell.appendChild(w);
+      grid.appendChild(cell);
+    });
+  }
+
+  document.getElementById("legend").textContent =
+    "z - Clinched first-round bye  ·  y - Clinched division  ·  x - Clinched playoff berth  ·  e - Eliminated  ·  " +
+    "Playoff probability is our own estimate from 10,000 simulations. IF LOSE / IF WIN = probability after the next game.";
+}
+
+// ---- タブ ----
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach(b => { b.setAttribute("aria-selected", String(b.dataset.tab === name)); b.tabIndex = b.dataset.tab === name ? 0 : -1; });
+  document.getElementById("panel-standings").hidden = name !== "standings";
+  document.getElementById("panel-picture").hidden = name !== "picture";
+  try { sessionStorage.setItem("nfl_tab", name); } catch {}
+}
+function showPicMode(mode) {
+  document.querySelectorAll("#picmode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  document.getElementById("board").hidden = mode !== "status";
+  document.getElementById("legend").hidden = mode !== "status";
+  document.getElementById("picture").hidden = mode !== "bracket";
+  try { sessionStorage.setItem("nfl_picmode", mode); } catch {}
+}
+function initTabs() {
+  const tabs = [...document.querySelectorAll(".tab")];
+  tabs.forEach((b, i) => {
+    b.addEventListener("click", () => showTab(b.dataset.tab));
+    b.addEventListener("keydown", e => {   // ←→キーでタブ移動
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      showTab(n.dataset.tab); n.focus();
+    });
+  });
+  document.querySelectorAll("#picmode button").forEach(b => b.addEventListener("click", () => showPicMode(b.dataset.mode)));
+  let tab = "standings", mode = "status";
+  try { tab = sessionStorage.getItem("nfl_tab") || tab; mode = sessionStorage.getItem("nfl_picmode") || mode; } catch {}
+  showTab(tab); showPicMode(mode);
+  document.getElementById("tabs").hidden = false;
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  try {
+    if (!AUTH.clientId || !AUTH.domain) throw new Error("config.js(CognitoのドメインとクライアントID)が未設定です");
+    await handleCallback();
+    const token = await getToken();
+    if (!token) { status.textContent = "ログイン画面に移動します…"; await startLogin(); return; }
+    document.getElementById("logout").hidden = false;
+
+    const res = await fetch(API_URL, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) {
+      // トークンが拒否された: 1回だけ再ログインを試す(無限ループ防止)
+      if (sessionStorage.getItem("auth_retry") === "1") {
+        sessionStorage.removeItem("auth_retry");
+        throw new Error("認証に失敗しました(HTTP 401)。API GatewayのオーソライザーとクライアントIDを確認してください");
+      }
+      sessionStorage.setItem("auth_retry", "1");
+      localStorage.removeItem(TOKEN_KEY);
+      status.textContent = "再ログインします…";
+      await startLogin();
+      return;
+    }
+    sessionStorage.removeItem("auth_retry");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    DATA = data;
+    STATUS = computeStatus(data);
+    STREAKS = computeStreaks(data.games);
+    CLINCH = computeClinch(data);
+    SOS = computeSos(data);
+    PAST = computePast(data);
+    renderBracket(data);
+    renderBoard(data);
+    initTabs();
+    const grid = document.getElementById("grid");
+    ["AFC", "NFC"].forEach(conf => {
+      const col = el("div", undefined, `conf ${conf}`);
+      col.appendChild(el("h2", conf));
+      DIVISIONS.forEach(div => {
+        const teams = data.standings.filter(t => t.conference === conf && t.division === div);
+        if (teams.length) col.appendChild(divisionTable(conf, div, teams));
+      });
+      grid.appendChild(col);
+    });
+    document.getElementById("st-title").hidden = false;
+    const when = data.updated_at ? new Date(data.updated_at).toLocaleString("ja-JP") : "不明";
+    document.getElementById("meta").textContent = `${data.season}シーズン・最終更新 ${when}`;
+    if (data.simulations) {
+      document.getElementById("simnote").textContent =
+        ` PO確率: 残り${data.remaining_games ?? "?"}試合を${data.simulations.toLocaleString("ja-JP")}回シミュレーション。`;
+    }
+    status.textContent = "";
+  } catch (e) {
+    document.getElementById("meta").textContent = "";
+    status.textContent = "順位表を取得できませんでした。時間をおいて再読み込みしてください。(" + e.message + ")";
+  }
+}
+document.getElementById("logout").addEventListener("click", logout);
+load();
+</script>
+</body>
+</html>

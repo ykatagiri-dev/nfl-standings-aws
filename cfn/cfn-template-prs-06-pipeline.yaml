@@ -1,0 +1,603 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NFL standings app - 06 pipeline (CodePipeline x3, CodeBuild x3, CodeDeploy for the API Lambda)
+
+# zip をソースバケットに置くと、対応するパイプラインが動く
+#   web/web.zip   -> CodeBuild(web)  : config.js を作り、画面のS3にコピー、CloudFrontのキャッシュ削除
+#   api/api.zip   -> CodeBuild(api)  : Lambda を更新して新バージョンを発行し、CodeDeploy で live を段階的に切り替え
+#   batch/batch.zip -> CodeBuild(batch): イメージをビルドして ECR に push し、バッチを1回実行
+# 起動のしくみ: S3 -> EventBridge(Object Created) -> ルール -> パイプライン開始
+# 前提: 01〜05 のスタックが作成済み。作成前に3つの zip をソースバケットに置いておく
+#       (パイプラインは作成直後に1回自動で動くため)
+
+Parameters:
+  Suffix:
+    Type: String
+    Default: "-demo"
+  BaseStackName:
+    Type: String
+    Default: cfn-stack-nfl-base
+  WebStackName:
+    Type: String
+    Default: cfn-stack-nfl-web
+  AuthStackName:
+    Type: String
+    Default: cfn-stack-nfl-auth
+  ApiStackName:
+    Type: String
+    Default: cfn-stack-nfl-api
+  BatchStackName:
+    Type: String
+    Default: cfn-stack-nfl-batch
+  DeploymentConfigName:
+    Type: String
+    Default: CodeDeployDefault.LambdaCanary10Percent5Minutes
+    AllowedValues:
+      - CodeDeployDefault.LambdaCanary10Percent5Minutes
+      - CodeDeployDefault.LambdaLinear10PercentEvery1Minute
+      - CodeDeployDefault.LambdaAllAtOnce
+    Description: How CodeDeploy shifts traffic of the alias "live" to the new version
+  RunBatchAfterBuild:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Run the batch task once right after a new image is pushed
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90]
+
+Resources:
+  # ---- パイプラインの中間ファイル置き場 ------------------------------------
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "s3-iss-nfl-standings-artifacts${Suffix}"
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-artifacts
+            Status: Enabled
+            ExpirationInDays: 7
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  # ---- CodeBuild のログ ------------------------------------------------------
+  WebBuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/codebuild/codebuild-iss-nfl-standings-web${Suffix}"
+      RetentionInDays: !Ref LogRetentionDays
+  ApiBuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/codebuild/codebuild-iss-nfl-standings-api${Suffix}"
+      RetentionInDays: !Ref LogRetentionDays
+  BatchBuildLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/codebuild/codebuild-iss-nfl-standings-batch${Suffix}"
+      RetentionInDays: !Ref LogRetentionDays
+
+  # ---- CodeBuild(web): config.js を作って画面を配置 ---------------------------
+  WebBuildPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "policy-nfl-codebuild-web-deploy${Suffix}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: WriteBuildLogs
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub "${WebBuildLogGroup.Arn}:*"
+          - Sid: ReadPipelineArtifacts
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub "${ArtifactBucket.Arn}/*"
+          - Sid: ReadArtifactBucketInfo
+            Effect: Allow
+            Action: [s3:GetBucketAcl, s3:GetBucketLocation]
+            Resource: !GetAtt ArtifactBucket.Arn
+          - Sid: UploadWebFiles
+            Effect: Allow
+            Action: s3:PutObject
+            Resource: !Sub
+              - "${Arn}/*"
+              - Arn: !ImportValue { "Fn::Sub": "${WebStackName}-WebBucketArn" }
+          - Sid: ClearCloudFrontCache
+            Effect: Allow
+            Action: cloudfront:CreateInvalidation
+            Resource: !Sub
+              - "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Id}"
+              - Id: !ImportValue { "Fn::Sub": "${WebStackName}-DistributionId" }
+
+  WebBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "role-nfl-codebuild-web-deploy${Suffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codebuild.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref WebBuildPolicy]
+
+  WebBuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub "codebuild-iss-nfl-standings-web${Suffix}"
+      ServiceRole: !GetAtt WebBuildRole.Arn
+      Source: { Type: CODEPIPELINE }
+      Artifacts: { Type: CODEPIPELINE }
+      TimeoutInMinutes: 10
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - { Name: WEB_BUCKET, Value: !ImportValue { "Fn::Sub": "${WebStackName}-WebBucketName" } }
+          - { Name: DIST_ID, Value: !ImportValue { "Fn::Sub": "${WebStackName}-DistributionId" } }
+          - { Name: COGNITO_DOMAIN, Value: !ImportValue { "Fn::Sub": "${AuthStackName}-CognitoDomainUrl" } }
+          - { Name: CLIENT_ID, Value: !ImportValue { "Fn::Sub": "${AuthStackName}-ClientId" } }
+          - { Name: API_URL, Value: !ImportValue { "Fn::Sub": "${ApiStackName}-ApiUrl" } }
+      LogsConfig:
+        CloudWatchLogs: { Status: ENABLED, GroupName: !Ref WebBuildLogGroup }
+
+  # ---- CodeBuild(api): Lambda を更新し、CodeDeploy に切り替えを依頼 ------------
+  ApiBuildPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "policy-nfl-codebuild-api-deploy${Suffix}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: WriteBuildLogs
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub "${ApiBuildLogGroup.Arn}:*"
+          - Sid: ReadPipelineArtifacts
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub "${ArtifactBucket.Arn}/*"
+          - Sid: ReadArtifactBucketInfo
+            Effect: Allow
+            Action: [s3:GetBucketAcl, s3:GetBucketLocation]
+            Resource: !GetAtt ArtifactBucket.Arn
+          - Sid: UpdateApiLambda
+            Effect: Allow
+            Action:
+              - lambda:UpdateFunctionCode
+              - lambda:PublishVersion
+              - lambda:GetFunction
+              - lambda:GetFunctionConfiguration
+              - lambda:GetAlias
+            Resource:
+              - !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionArn" }
+              - !Sub
+                - "${Arn}:*"
+                - Arn: !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionArn" }
+          - Sid: StartCodeDeploy
+            Effect: Allow
+            Action:
+              - codedeploy:CreateDeployment
+              - codedeploy:GetDeployment
+              - codedeploy:GetDeploymentConfig
+              - codedeploy:GetApplicationRevision
+              - codedeploy:RegisterApplicationRevision
+            Resource:
+              - !Sub "arn:aws:codedeploy:${AWS::Region}:${AWS::AccountId}:application:codedeploy-iss-nfl-api${Suffix}"
+              - !Sub "arn:aws:codedeploy:${AWS::Region}:${AWS::AccountId}:deploymentgroup:codedeploy-iss-nfl-api${Suffix}/dg-iss-nfl-api-standings${Suffix}"
+              - !Sub "arn:aws:codedeploy:${AWS::Region}:${AWS::AccountId}:deploymentconfig:*"
+
+  ApiBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "role-nfl-codebuild-api-deploy${Suffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codebuild.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref ApiBuildPolicy]
+
+  ApiBuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub "codebuild-iss-nfl-standings-api${Suffix}"
+      ServiceRole: !GetAtt ApiBuildRole.Arn
+      Source: { Type: CODEPIPELINE }
+      Artifacts: { Type: CODEPIPELINE }
+      TimeoutInMinutes: 30
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        EnvironmentVariables:
+          - { Name: FUNCTION_NAME, Value: !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionName" } }
+          - { Name: ALIAS, Value: !ImportValue { "Fn::Sub": "${ApiStackName}-AliasName" } }
+          - { Name: APP_NAME, Value: !Ref CodeDeployApp }
+          - { Name: DG_NAME, Value: !Ref DeploymentGroup }
+      LogsConfig:
+        CloudWatchLogs: { Status: ENABLED, GroupName: !Ref ApiBuildLogGroup }
+
+  # ---- CodeBuild(batch): イメージを作って ECR に push、バッチを1回実行 ---------
+  BatchBuildPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "policy-nfl-codebuild-batch-build${Suffix}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: WriteBuildLogs
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub "${BatchBuildLogGroup.Arn}:*"
+          - Sid: ReadPipelineArtifacts
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub "${ArtifactBucket.Arn}/*"
+          - Sid: ReadArtifactBucketInfo
+            Effect: Allow
+            Action: [s3:GetBucketAcl, s3:GetBucketLocation]
+            Resource: !GetAtt ArtifactBucket.Arn
+          - Sid: EcrLogin
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Sid: EcrPush
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+              - ecr:InitiateLayerUpload
+              - ecr:UploadLayerPart
+              - ecr:CompleteLayerUpload
+              - ecr:PutImage
+            Resource: !ImportValue { "Fn::Sub": "${BaseStackName}-RepositoryArn" }
+          - Sid: RunBatchOnce
+            Effect: Allow
+            Action: ecs:RunTask
+            Resource: !Sub
+              - "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${Family}:*"
+              - Family: !ImportValue { "Fn::Sub": "${BatchStackName}-TaskFamily" }
+            Condition:
+              ArnEquals:
+                "ecs:cluster": !ImportValue { "Fn::Sub": "${BatchStackName}-ClusterArn" }
+          - Sid: PassTaskRoles
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              - !ImportValue { "Fn::Sub": "${BatchStackName}-TaskRoleArn" }
+              - !ImportValue { "Fn::Sub": "${BatchStackName}-ExecutionRoleArn" }
+            Condition:
+              StringLike:
+                "iam:PassedToService": ecs-tasks.amazonaws.com
+
+  BatchBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "role-nfl-codebuild-batch-build${Suffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codebuild.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref BatchBuildPolicy]
+
+  BatchBuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub "codebuild-iss-nfl-standings-batch${Suffix}"
+      ServiceRole: !GetAtt BatchBuildRole.Arn
+      Source: { Type: CODEPIPELINE }
+      Artifacts: { Type: CODEPIPELINE }
+      TimeoutInMinutes: 20
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/standard:7.0
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - { Name: AWS_ACCOUNT_ID, Value: !Ref "AWS::AccountId" }
+          - { Name: IMAGE_REPO_NAME, Value: !ImportValue { "Fn::Sub": "${BaseStackName}-RepositoryName" } }
+          - { Name: RUN_TASK_AFTER_BUILD, Value: !Ref RunBatchAfterBuild }
+          - { Name: CLUSTER, Value: !ImportValue { "Fn::Sub": "${BatchStackName}-ClusterName" } }
+          - { Name: TASK_FAMILY, Value: !ImportValue { "Fn::Sub": "${BatchStackName}-TaskFamily" } }
+          - { Name: SUBNETS, Value: !ImportValue { "Fn::Sub": "${BatchStackName}-SubnetIds" } }
+          - { Name: SECURITY_GROUPS, Value: !ImportValue { "Fn::Sub": "${BatchStackName}-SecurityGroupIds" } }
+      LogsConfig:
+        CloudWatchLogs: { Status: ENABLED, GroupName: !Ref BatchBuildLogGroup }
+
+  # ---- CodeDeploy(API の Lambda を段階的に切り替える) ---------------------------
+  ApiErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "alarm-iss-nfl-api-errors${Suffix}"
+      AlarmDescription: Errors of the alias "live". CodeDeploy rolls back when this goes to ALARM.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionName" }
+        - Name: Resource
+          Value: !Sub
+            - "${Fn}:${Alias}"
+            - Fn: !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionName" }
+              Alias: !ImportValue { "Fn::Sub": "${ApiStackName}-AliasName" }
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  CodeDeployPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "policy-nfl-codedeploy-lambda${Suffix}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ShiftAliasTraffic
+            Effect: Allow
+            Action: [lambda:GetAlias, lambda:UpdateAlias, lambda:GetProvisionedConcurrencyConfig]
+            Resource:
+              - !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionArn" }
+              - !Sub
+                - "${Arn}:*"
+                - Arn: !ImportValue { "Fn::Sub": "${ApiStackName}-FunctionArn" }
+          - Sid: WatchRollbackAlarms
+            Effect: Allow
+            Action: cloudwatch:DescribeAlarms
+            Resource: "*"
+
+  CodeDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "role-nfl-codedeploy-lambda${Suffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codedeploy.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref CodeDeployPolicy]
+
+  CodeDeployApp:
+    Type: AWS::CodeDeploy::Application
+    Properties:
+      ApplicationName: !Sub "codedeploy-iss-nfl-api${Suffix}"
+      ComputePlatform: Lambda
+
+  DeploymentGroup:
+    Type: AWS::CodeDeploy::DeploymentGroup
+    Properties:
+      ApplicationName: !Ref CodeDeployApp
+      DeploymentGroupName: !Sub "dg-iss-nfl-api-standings${Suffix}"
+      ServiceRoleArn: !GetAtt CodeDeployRole.Arn
+      DeploymentConfigName: !Ref DeploymentConfigName
+      DeploymentStyle:
+        DeploymentType: BLUE_GREEN
+        DeploymentOption: WITH_TRAFFIC_CONTROL
+      AlarmConfiguration:
+        Enabled: true
+        Alarms:
+          - Name: !Ref ApiErrorAlarm
+      AutoRollbackConfiguration:
+        Enabled: true
+        Events: [DEPLOYMENT_FAILURE, DEPLOYMENT_STOP_ON_ALARM]
+
+  # ---- CodePipeline -----------------------------------------------------------
+  PipelinePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "policy-nfl-codepipeline${Suffix}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ReadSourceZips
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion]
+            Resource: !Sub
+              - "${Arn}/*"
+              - Arn: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketArn" }
+          - Sid: ReadSourceBucketInfo
+            Effect: Allow
+            Action: [s3:GetBucketVersioning, s3:GetBucketLocation, s3:ListBucket]
+            Resource: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketArn" }
+          - Sid: UseArtifactBucket
+            Effect: Allow
+            Action: [s3:GetObject, s3:GetObjectVersion, s3:PutObject]
+            Resource: !Sub "${ArtifactBucket.Arn}/*"
+          - Sid: ArtifactBucketInfo
+            Effect: Allow
+            Action: [s3:GetBucketVersioning, s3:GetBucketLocation, s3:ListBucket]
+            Resource: !GetAtt ArtifactBucket.Arn
+          - Sid: RunCodeBuild
+            Effect: Allow
+            Action: [codebuild:StartBuild, codebuild:BatchGetBuilds]
+            Resource:
+              - !GetAtt WebBuildProject.Arn
+              - !GetAtt ApiBuildProject.Arn
+              - !GetAtt BatchBuildProject.Arn
+
+  PipelineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "role-nfl-codepipeline${Suffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codepipeline.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref PipelinePolicy]
+
+  WebPipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub "pipeline-iss-nfl-standings-web${Suffix}"
+      PipelineType: V2
+      ExecutionMode: QUEUED
+      RoleArn: !GetAtt PipelineRole.Arn
+      ArtifactStore: { Type: S3, Location: !Ref ArtifactBucket }
+      Stages:
+        - Name: Source
+          Actions:
+            - Name: Source
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: S3, Version: "1" }
+              Configuration:
+                S3Bucket: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }
+                S3ObjectKey: web/web.zip
+                PollForSourceChanges: false
+              OutputArtifacts: [{ Name: SourceOutput }]
+        - Name: Build
+          Actions:
+            - Name: Deploy-Web
+              ActionTypeId: { Category: Build, Owner: AWS, Provider: CodeBuild, Version: "1" }
+              Configuration: { ProjectName: !Ref WebBuildProject }
+              InputArtifacts: [{ Name: SourceOutput }]
+
+  ApiPipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub "pipeline-iss-nfl-standings-api${Suffix}"
+      PipelineType: V2
+      ExecutionMode: QUEUED
+      RoleArn: !GetAtt PipelineRole.Arn
+      ArtifactStore: { Type: S3, Location: !Ref ArtifactBucket }
+      Stages:
+        - Name: Source
+          Actions:
+            - Name: Source
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: S3, Version: "1" }
+              Configuration:
+                S3Bucket: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }
+                S3ObjectKey: api/api.zip
+                PollForSourceChanges: false
+              OutputArtifacts: [{ Name: SourceOutput }]
+        - Name: Deploy
+          Actions:
+            - Name: Deploy-Lambda-CodeDeploy
+              ActionTypeId: { Category: Build, Owner: AWS, Provider: CodeBuild, Version: "1" }
+              Configuration: { ProjectName: !Ref ApiBuildProject }
+              InputArtifacts: [{ Name: SourceOutput }]
+
+  BatchPipeline:
+    Type: AWS::CodePipeline::Pipeline
+    Properties:
+      Name: !Sub "pipeline-iss-nfl-standings-batch${Suffix}"
+      PipelineType: V2
+      ExecutionMode: QUEUED
+      RoleArn: !GetAtt PipelineRole.Arn
+      ArtifactStore: { Type: S3, Location: !Ref ArtifactBucket }
+      Stages:
+        - Name: Source
+          Actions:
+            - Name: Source
+              ActionTypeId: { Category: Source, Owner: AWS, Provider: S3, Version: "1" }
+              Configuration:
+                S3Bucket: !ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }
+                S3ObjectKey: batch/batch.zip
+                PollForSourceChanges: false
+              OutputArtifacts: [{ Name: SourceOutput }]
+        - Name: Build
+          Actions:
+            - Name: Build-Image-And-Run
+              ActionTypeId: { Category: Build, Owner: AWS, Provider: CodeBuild, Version: "1" }
+              Configuration: { ProjectName: !Ref BatchBuildProject }
+              InputArtifacts: [{ Name: SourceOutput }]
+
+  # ---- zip を置いたらパイプラインを開始する(S3 -> EventBridge) ------------------
+  StartPipelinePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "policy-nfl-events-start-pipeline${Suffix}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: codepipeline:StartPipelineExecution
+            Resource:
+              - !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${WebPipeline}"
+              - !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${ApiPipeline}"
+              - !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${BatchPipeline}"
+
+  StartPipelineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "role-nfl-events-start-pipeline${Suffix}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns: [!Ref StartPipelinePolicy]
+
+  WebTrigger:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "rule-iss-nfl-start-pipeline-web${Suffix}"
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket: { name: [!ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }] }
+          object: { key: [web/web.zip] }
+      Targets:
+        - Id: pipeline
+          Arn: !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${WebPipeline}"
+          RoleArn: !GetAtt StartPipelineRole.Arn
+
+  ApiTrigger:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "rule-iss-nfl-start-pipeline-api${Suffix}"
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket: { name: [!ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }] }
+          object: { key: [api/api.zip] }
+      Targets:
+        - Id: pipeline
+          Arn: !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${ApiPipeline}"
+          RoleArn: !GetAtt StartPipelineRole.Arn
+
+  BatchTrigger:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "rule-iss-nfl-start-pipeline-batch${Suffix}"
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket: { name: [!ImportValue { "Fn::Sub": "${BaseStackName}-SourceBucketName" }] }
+          object: { key: [batch/batch.zip] }
+      Targets:
+        - Id: pipeline
+          Arn: !Sub "arn:aws:codepipeline:${AWS::Region}:${AWS::AccountId}:${BatchPipeline}"
+          RoleArn: !GetAtt StartPipelineRole.Arn
+
+Outputs:
+  WebPipeline:
+    Value: !Ref WebPipeline
+  ApiPipeline:
+    Value: !Ref ApiPipeline
+  BatchPipeline:
+    Value: !Ref BatchPipeline
+  CodeDeployApplication:
+    Value: !Ref CodeDeployApp
+  ArtifactBucketName:
+    Value: !Ref ArtifactBucket
