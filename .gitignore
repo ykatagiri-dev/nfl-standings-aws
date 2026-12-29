@@ -1,0 +1,12 @@
+# 環境ごとの値(公開しない)
+web/config.js
+.env
+*.pem
+
+# 作業中にできるファイル
+*.zip
+games.csv
+__pycache__/
+*.pyc
+appspec.json
+deployment.json
